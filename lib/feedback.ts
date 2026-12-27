@@ -5,10 +5,7 @@ export interface AIFeedback {
   isBehavioral: boolean;
   relevanceScore: number;
   grammarScore: number;
-  fluencyScore: number;
-  starScore: number | null;
   starComponents: Record<StarKey, boolean> | null;
-  overallScore: number;
   strengths: string[];
   improvements: string[];
   tip: string;
@@ -46,11 +43,7 @@ export function parseFeedback(raw: unknown): AIFeedback | null {
 
   const relevanceScore = score(d.relevanceScore);
   const grammarScore = score(d.grammarScore);
-  const fluencyScore = score(d.fluencyScore);
-  const overallScore = score(d.overallScore);
-  if (relevanceScore === null || grammarScore === null || fluencyScore === null || overallScore === null) {
-    return null;
-  }
+  if (relevanceScore === null || grammarScore === null) return null;
 
   const isBehavioral = d.isBehavioral === true;
   const parts = d.starComponents as Record<string, unknown> | null | undefined;
@@ -60,9 +53,6 @@ export function parseFeedback(raw: unknown): AIFeedback | null {
     isBehavioral,
     relevanceScore,
     grammarScore,
-    fluencyScore,
-    overallScore,
-    starScore: hasStar ? score(d.starScore) : null,
     starComponents: hasStar
       ? {
           situation: parts.situation === true,

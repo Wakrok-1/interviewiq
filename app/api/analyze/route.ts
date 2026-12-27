@@ -20,22 +20,19 @@ STEP 2 — If behavioral, evaluate using the STAR method:
 - Action: Did they clearly describe what THEY did (use of "I", specific steps)?
 - Result: Did they share the outcome, impact, or what they learned?
 
-STEP 3 — Score and provide feedback.
+STEP 3 — Score and provide feedback. Judge only the content. Do not comment on pauses, filler sounds, eye contact or posture, because you cannot see or hear them.
 
 Return this exact JSON structure:
 {
   "isBehavioral": <true or false>,
   "relevanceScore": <0-100, how well the answer addresses the question>,
-  "grammarScore": <0-100, grammar and clarity>,
-  "fluencyScore": <0-100, how smoothly and confidently the answer flows — penalize hesitations, filler phrases, incomplete sentences>,
-  "starScore": <0-100 if behavioral, null if not — how well they used the STAR structure. Full marks only if all 4 components are clearly present>,
+  "grammarScore": <0-100, grammar and clarity of the wording. This is a transcript of speech, so ignore punctuation and spelling>,
   "starComponents": {
     "situation": <true/false — did they set the context?>,
     "task": <true/false — did they describe their specific challenge/responsibility?>,
     "action": <true/false — did they explain what THEY specifically did?>,
     "result": <true/false — did they share the outcome or impact?>
   },
-  "overallScore": <0-100 — if behavioral: weight starScore at 40%, relevance 30%, grammar 15%, fluency 15%. If not behavioral: relevance 50%, grammar 25%, fluency 25%>,
   "strengths": [<up to 2 short bullet points of what was done well>],
   "improvements": [<up to 2 short bullet points of what to improve — if behavioral and STAR components missing, mention them>],
   "tip": "<one specific, actionable tip — if behavioral and STAR is weak, give a STAR-specific tip>"

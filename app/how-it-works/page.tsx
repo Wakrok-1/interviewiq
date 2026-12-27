@@ -3,79 +3,68 @@ import { ArrowLeft } from "lucide-react";
 
 const sections = [
   {
-    title: "Speech Transcription",
-    icon: "🎙️",
+    title: "Writing down your answer",
     tech: "Groq Whisper large-v3",
     description:
-      "Your voice is recorded using the browser's MediaRecorder API. When you stop recording, the audio is sent to Groq's Whisper large-v3 model — the same model that powers many professional transcription services. It outperforms browser-native speech recognition especially with accents, technical terms, and natural speech patterns.",
+      "Your voice is recorded in the browser. When you stop, the sound is sent to Whisper, which writes it down twice: once cleanly for the feedback, and once word for word with the time of every word.",
     details: [
-      "Live interim text is shown while you speak via Web Speech API",
-      "Final accurate transcript is produced by Whisper after you stop",
-      "The current interview question is passed as context to improve domain accuracy",
+      "Live text while you speak comes from your browser, where it is supported",
+      "If sending fails, the recording is kept so you can send it again",
+      "One answer can be up to 5 minutes long",
     ],
   },
   {
-    title: "Answer Analysis",
-    icon: "🧠",
-    tech: "GPT-OSS 120B via Groq",
+    title: "Feedback on what you said",
+    tech: "GPT-OSS 120B on Groq",
     description:
-      "Your transcript and the interview question are sent to GPT-OSS 120B — OpenAI's open-weight language model with 120 billion parameters. It evaluates your answer the way an experienced interviewer would, not with keyword matching or random numbers.",
+      "The question and your answer are sent to a language model. It only judges the content. AI feedback can be wrong, so use it as a second opinion.",
     details: [
-      "Relevance score: how well your answer actually addresses the question",
-      "Grammar & clarity score: sentence structure, coherence, and fluency",
-      "Overall score: weighted combination of both",
-      "Strengths: what you did well in this specific answer",
-      "Improvements: specific gaps or missing elements",
-      "Pro tip: one actionable suggestion to improve your next attempt",
+      "Answers the question: 0 to 100",
+      "Grammar and clarity: 0 to 100",
+      "STAR structure, for questions about past experience: 25 points each for situation, task, action and result",
     ],
   },
   {
-    title: "Eye Contact Detection",
-    icon: "👁️",
-    tech: "MediaPipe FaceLandmarker",
+    title: "Fluency",
+    tech: "Measured from the time of every word",
     description:
-      "Your camera feed is processed entirely in the browser using Google's MediaPipe FaceLandmarker model. It maps 478 facial landmarks in real time, including the iris positions. No video ever leaves your device.",
+      "Fluency is counted, not guessed by the AI. Fillers, repeated words and long pauses are marked in your answer where they happened.",
     details: [
-      "Iris center position is tracked relative to each eye's inner and outer corners",
-      "A ratio is calculated: if the iris is centred (0.3–0.7 range), you're looking at the camera",
-      "Both eyes must pass the check simultaneously for eye contact to register as good",
+      'Sounds such as "um" and "uh" always count as fillers',
+      'Words such as "like" and "you know" only count when they stand apart, as in "it was, like, hard"',
+      "A long pause is 1 second inside a sentence, or 2.5 seconds between sentences",
+      "Fluency starts at 100. Every filler, repeat or long pause per 100 words takes off 5 points",
+      "Answers under 20 words are too short to judge",
+      "Whisper can miss a filler or get a time slightly wrong",
     ],
   },
   {
-    title: "Posture Detection",
-    icon: "🪑",
-    tech: "MediaPipe FaceLandmarker",
+    title: "Looking at the camera",
+    tech: "MediaPipe Face Landmarker, in your browser",
     description:
-      "Using the same face landmark model, posture is inferred from head position — a strong proxy for how upright and engaged you appear without requiring a full-body camera view.",
+      "While you record, the camera picture is checked about ten times a second. The result is the share of your whole answer, not the last moment.",
     details: [
-      "Ear span measures head yaw — if ears are too close, your head is turned away",
-      "Nose-to-ear vertical ratio measures head pitch — if your nose drops too low, your head is tilted down",
-      "Poor posture triggers when either metric falls outside the acceptable range",
+      "Your head must face the camera and your irises must be near the middle of your eyes",
+      "Lowered eyelids count as looking down. They are compared with your own normal, because eye shapes differ",
+      "If your face is out of view for more than half of the answer, nothing is reported",
     ],
   },
   {
-    title: "Filler Word Detection",
-    icon: "🗣️",
-    tech: "Client-side text analysis",
+    title: "Posture",
+    tech: "MediaPipe Pose Landmarker, in your browser",
     description:
-      "Filler words are detected locally in the browser using regex pattern matching against your transcript. No external API is needed for this step.",
-    details: [
-      'Tracked words: "um", "uh", "like", "you know", "basically", "literally", "actually", "so", "right"',
-      "Each occurrence is counted and flagged individually",
-      "Score penalty increases with filler count — 0 is ideal, 1–3 is acceptable, 4+ needs work",
-    ],
+      "Good posture here means level, relaxed shoulders and a raised head. If your shoulders are not in the picture, only your head is used.",
+    details: ["The result is the share of your whole answer", "It is a rough check, so sit where your shoulders are visible"],
   },
   {
-    title: "Scoring System",
-    icon: "📊",
-    tech: "AI + rule-based hybrid",
+    title: "The overall score",
+    tech: "A fixed sum",
     description:
-      "The overall score is produced by the AI model, not a formula. However, body language and filler word metrics are computed locally and displayed alongside to give a full picture.",
+      "The app adds up the parts you see, always in the same way. Looking at the camera and posture are shown separately and do not change the score.",
     details: [
-      "AI overall score: 0–100, determined by GPT-OSS 120B based on content quality",
-      "Relevance and grammar are sub-scores from the same AI analysis",
-      "Eye contact, posture, and filler words are independent signals shown separately",
-      "Nothing is random — every metric is derived from a real measurement",
+      "Questions about past experience: STAR 40%, answers the question 30%, grammar 15%, fluency 15%",
+      "Other questions: answers the question 50%, grammar 25%, fluency 25%",
+      "If fluency could not be measured, the other parts share its weight",
     ],
   },
 ];
@@ -100,14 +89,13 @@ export default function HowItWorksPage() {
         <div>
           <h1 className="text-3xl font-bold mb-3">How It Works</h1>
           <p className="text-gray-400 leading-relaxed">
-            Every score and signal in InterviewIQ is derived from a real measurement. Here&apos;s exactly what runs under the hood — no black boxes.
+            What is measured, how the score is added up, and where it can be wrong.
           </p>
         </div>
 
         {sections.map((section) => (
           <div key={section.title} className="space-y-4">
             <div className="flex items-center gap-3">
-              <span className="text-3xl">{section.icon}</span>
               <div>
                 <h2 className="text-xl font-bold">{section.title}</h2>
                 <span className="text-xs text-blue-400 font-mono">{section.tech}</span>
@@ -131,7 +119,7 @@ export default function HowItWorksPage() {
 
         <div className="bg-gray-900 border border-gray-800 rounded-xl p-5 text-sm text-gray-400 space-y-2">
           <p className="text-white font-semibold text-base">Privacy</p>
-          <p>Your camera and microphone are only used locally for analysis. Video frames are processed in-browser by MediaPipe — they are never uploaded. Audio is sent to Groq&apos;s API only for transcription and is not stored.</p>
+          <p>Your camera picture stays in your browser and is never uploaded. The sound of your answer is sent to Groq to be written down, and the text is sent to Groq for feedback. InterviewIQ does not store either one.</p>
         </div>
 
         <div className="text-center">

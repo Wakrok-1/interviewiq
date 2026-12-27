@@ -8,9 +8,9 @@ import { POST as analyze } from "@/app/api/analyze/route";
 import { POST as transcribe } from "@/app/api/transcribe/route";
 
 const GOOD = {
-  isBehavioral: true, relevanceScore: 82, grammarScore: 74, fluencyScore: 90, starScore: 60,
+  isBehavioral: true, relevanceScore: 82, grammarScore: 74,
   starComponents: { situation: true, task: true, action: true, result: false },
-  overallScore: 73, strengths: ["Clear example"], improvements: ["Say the result"], tip: "End with a number.",
+  strengths: ["Clear example"], improvements: ["Say the result"], tip: "End with a number.",
 };
 const groq = vi.fn();
 let visitor = 0;
@@ -52,7 +52,7 @@ describe("reading the AI result", () => {
   it("accepts a good result", () => expect(parseFeedback(JSON.stringify(GOOD))).toEqual(GOOD));
   it("keeps scores between 0 and 100", () =>
     expect(parseFeedback({ ...GOOD, relevanceScore: 140, grammarScore: "71.6" })).toMatchObject({ relevanceScore: 100, grammarScore: 72 }));
-  it.each(["not json", "null", "[]", "{}", JSON.stringify({ ...GOOD, overallScore: null }), undefined])(
+  it.each(["not json", "null", "[]", "{}", JSON.stringify({ ...GOOD, grammarScore: null }), undefined])(
     "refuses %j", (raw) => expect(parseFeedback(raw)).toBeNull());
   it("survives missing lists", () =>
     expect(parseFeedback({ ...GOOD, strengths: undefined, improvements: "x", tip: 3 })).toMatchObject({ strengths: [], improvements: [], tip: "" }));
@@ -110,13 +110,13 @@ describe("POST /api/transcribe", () => {
   it("names an iPhone recording as mp4", async () => {
     groq.mockImplementation(async () => Response.json({ text: " Hello. ", words: [{ word: "Hello", start: 0, end: 1 }] }));
     const res = await transcribe(recording("audio/mp4;codecs=mp4a.40.2"));
-    expect(await res.json()).toEqual({ transcript: "Hello.", words: [{ word: "Hello", start: 0, end: 1 }] });
+    expect(await res.json()).toEqual({ transcript: "Hello.", verbatim: "Hello.", words: [{ word: "Hello", start: 0, end: 1 }] });
     expect((groq.mock.calls[0][1].body.get("file") as File).name).toBe("answer.mp4");
     expect(audioFileName("audio/webm;codecs=opus")).toBe("answer.webm");
   });
   it("still works when only the second reading fails", async () => {
     groq.mockResolvedValueOnce(Response.json({ text: "Hello." })).mockRejectedValueOnce(new Error("x"));
-    expect(await (await transcribe(recording("audio/webm"))).json()).toEqual({ transcript: "Hello.", words: [] });
+    expect(await (await transcribe(recording("audio/webm"))).json()).toEqual({ transcript: "Hello.", verbatim: "", words: [] });
   });
   it("refuses empty, huge and unknown files", async () => {
     expect((await transcribe(recording("audio/webm", 0))).status).toBe(400);

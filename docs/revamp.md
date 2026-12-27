@@ -22,3 +22,18 @@ Every step has its own branch and tests. Nothing is merged until Raimi says so.
 - The answer is sent to the AI apart from the instructions, and the result is checked before it is shown.
 - Login can only send you to a page on this site, and a failed login says so.
 - Fonts are bundled (`geist`), so the build does not need Google. `npm audit` reports 0 problems.
+
+## Step 2: honest scores
+- Fluency is measured once, from word times. The second fluency score from the AI is gone.
+- Fillers, repeats and long pauses are marked in the answer. Normal use of "like", "so" or "right" no longer counts.
+- Repeats are found in Whisper's word-for-word reading. The old way compared two transcripts, so a misheard
+  word counted as a stutter.
+- When the word-for-word reading does not match the clean one, fluency is left out instead of guessed.
+- STAR is 25 points for each part found. The overall score is added up in code with the old weights.
+- Eye contact and posture cover the whole answer and stop when the recording stops.
+- Eye contact now needs the head to face the camera, and compares eyelids with the person's own normal.
+
+### Not tested yet
+- Real Groq answers and real Whisper word times (no key in the test environment)
+- The eye contact and posture limits on a real face
+- Recording on a real iPhone

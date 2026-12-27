@@ -3,21 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Mic, Square } from "lucide-react";
 import { MAX_ANSWER_SECONDS } from "@/lib/audio";
-
-export interface StutterData {
-  stutterCount: number;   // from Web Speech vs Whisper diff
-  stutterExamples: string[];
-  pauseCount: number;     // hesitation pauses (0.4–1.2s mid-sentence)
-  blockCount: number;     // full blocks (>1.2s mid-sentence)
-  pauseExamples: string[];
-  fluencyScore: number;   // 0–100
-}
-
-interface WhisperWord {
-  word: string;
-  start: number;
-  end: number;
-}
+import { analyseSpeech, type SpeechReport } from "@/lib/speech";
 
 /** "failed" means the recording exists but could not be sent yet. */
 export type RecorderStatus = "idle" | "starting" | "recording" | "transcribing" | "failed";
@@ -25,9 +11,9 @@ export type RecorderStatus = "idle" | "starting" | "recording" | "transcribing" 
 interface Props {
   onStart: () => void;
   onTranscript: (text: string) => void;
-  onFinalTranscript: (text: string) => void;
+  /** The report is null when the speech could not be measured */
+  onFinalTranscript: (text: string, report: SpeechReport | null) => void;
   onStatusChange: (status: RecorderStatus) => void;
-  onStutterData: (data: StutterData) => void;
   hasAnswer: boolean;
   question?: string;
 }
@@ -52,94 +38,6 @@ declare global {
   }
 }
 
-// --- Method 1: Web Speech vs Whisper diff ---
-// Words appearing more in raw Web Speech than in Whisper clean = likely stuttered
-function diffStutters(rawText: string, cleanText: string): { count: number; examples: string[] } {
-  const normalize = (t: string) =>
-    t.toLowerCase().replace(/[^a-z\s]/g, "").split(/\s+/).filter(Boolean);
-
-  const rawWords = normalize(rawText);
-  const cleanWords = normalize(cleanText);
-
-  const rawCounts = new Map<string, number>();
-  const cleanCounts = new Map<string, number>();
-  for (const w of rawWords) rawCounts.set(w, (rawCounts.get(w) || 0) + 1);
-  for (const w of cleanWords) cleanCounts.set(w, (cleanCounts.get(w) || 0) + 1);
-
-  const examples: string[] = [];
-  let count = 0;
-  for (const [word, rawCount] of rawCounts) {
-    const cleanCount = cleanCounts.get(word) || 0;
-    const diff = rawCount - cleanCount;
-    if (diff >= 1) {
-      count += diff;
-      examples.push(`"${word}" ×${diff}`);
-    }
-  }
-  return { count, examples: examples.slice(0, 5) };
-}
-
-// --- Method 2: Pause detection from Whisper word timestamps ---
-// Smart cases: skip sentence-ending pauses, comma pauses, and first-word gap
-function detectPauses(words: WhisperWord[]): { pauseCount: number; blockCount: number; examples: string[] } {
-  const HESITATION_MIN = 0.4;
-  const BLOCK_MIN = 1.2;
-  const SENTENCE_ENDERS = /[.!?]$/;
-  const COMMA = /,$/;
-
-  let pauseCount = 0;
-  let blockCount = 0;
-  const examples: string[] = [];
-
-  for (let i = 0; i < words.length - 1; i++) {
-    const gap = words[i + 1].start - words[i].end;
-    const afterWord = words[i].word.trim();
-
-    // Skip: too short (natural breath)
-    if (gap < HESITATION_MIN) continue;
-
-    // Skip: pause after sentence-ending punctuation (thinking between sentences = normal)
-    if (SENTENCE_ENDERS.test(afterWord)) continue;
-
-    // Skip: short pause after comma (natural rhythm)
-    if (COMMA.test(afterWord) && gap < 1.5) continue;
-
-    // Skip: very first gap in the answer (thinking before starting = fine)
-    if (i === 0) continue;
-
-    const nextWord = words[i + 1].word.trim();
-    if (gap >= BLOCK_MIN) {
-      blockCount++;
-      examples.push(`${gap.toFixed(1)}s block before "${nextWord}"`);
-    } else {
-      pauseCount++;
-      examples.push(`${gap.toFixed(1)}s pause before "${nextWord}"`);
-    }
-  }
-
-  return { pauseCount, blockCount, examples: examples.slice(0, 5) };
-}
-
-// --- Combine both signals into a fluency score ---
-function buildStutterData(
-  diffResult: { count: number; examples: string[] },
-  pauseResult: { pauseCount: number; blockCount: number; examples: string[] },
-  totalWords: number
-): StutterData {
-  const stutterRate = totalWords > 0 ? diffResult.count / totalWords : 0;
-  const pausePenalty = pauseResult.pauseCount * 3 + pauseResult.blockCount * 8;
-  const fluencyScore = Math.max(0, Math.round(100 - stutterRate * 300 - pausePenalty));
-
-  return {
-    stutterCount: diffResult.count,
-    stutterExamples: diffResult.examples,
-    pauseCount: pauseResult.pauseCount,
-    blockCount: pauseResult.blockCount,
-    pauseExamples: pauseResult.examples,
-    fluencyScore,
-  };
-}
-
 function clock(total: number) {
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
 }
@@ -159,7 +57,6 @@ export default function SpeechRecorder({
   onTranscript,
   onFinalTranscript,
   onStatusChange,
-  onStutterData,
   hasAnswer,
   question,
 }: Props) {
@@ -173,7 +70,6 @@ export default function SpeechRecorder({
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const recordingRef = useRef(false);
   const audioRef = useRef<Blob | null>(null); // kept so a failed upload can be sent again
-  const rawChunksRef = useRef<string[]>([]);
   const requestRef = useRef<AbortController | null>(null);
   const aliveRef = useRef(true);
 
@@ -232,7 +128,6 @@ export default function SpeechRecorder({
         else interimText += text;
       }
       if (finalText) {
-        rawChunksRef.current.push(finalText);
         onTranscript(finalText);
         setInterim("");
       } else {
@@ -278,7 +173,6 @@ export default function SpeechRecorder({
         transcribe();
       };
       recorderRef.current = recorder;
-      rawChunksRef.current = [];
       setSeconds(0);
       onStart();
       recorder.start();
@@ -314,15 +208,10 @@ export default function SpeechRecorder({
         setErrorMsg("No speech was heard. Check your microphone and record again.");
         return;
       }
-      onFinalTranscript(data.transcript);
-
-      const words: WhisperWord[] = data.words ?? [];
-      const rawText = rawChunksRef.current.join(" ");
-      onStutterData(buildStutterData(
-        rawText.trim() ? diffStutters(rawText, data.transcript) : { count: 0, examples: [] },
-        detectPauses(words),
-        data.transcript.split(/\s+/).filter(Boolean).length
-      ));
+      onFinalTranscript(
+        data.transcript,
+        analyseSpeech(data.words, typeof data.verbatim === "string" ? data.verbatim : "", data.transcript)
+      );
     } catch (error) {
       if (request.signal.aborted) return;
       changeStatus("failed");

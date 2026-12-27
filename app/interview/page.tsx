@@ -1,12 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ChevronRight, RotateCcw, Settings } from "lucide-react";
 import CameraFeed from "@/components/CameraFeed";
-import SpeechRecorder, { type RecorderStatus, type StutterData } from "@/components/SpeechRecorder";
+import SpeechRecorder, { type RecorderStatus } from "@/components/SpeechRecorder";
 import FeedbackPanel from "@/components/FeedbackPanel";
+import { BodyTally, type BodyMetrics, type BodyReport } from "@/lib/body";
 import { parseFeedback, type AIFeedback } from "@/lib/feedback";
+import type { SpeechReport } from "@/lib/speech";
 import { createClient } from "@/lib/supabase";
 
 const DEFAULT_QUESTIONS = [
@@ -31,22 +33,21 @@ function randomFrom(pool: string[], exclude?: string) {
   return filtered[Math.floor(Math.random() * filtered.length)];
 }
 
-interface Metrics {
-  eyeContact: boolean;
-  posture: "good" | "poor" | "unknown";
-}
+const UNSEEN: BodyMetrics = { eyeContact: null, posture: null };
 
 export default function InterviewPage() {
   const [question, setQuestion] = useState("");
   const [transcript, setTranscript] = useState("");
   const [submitted, setSubmitted] = useState(false);
   const [recorder, setRecorder] = useState<RecorderStatus>("idle");
-  const [metrics, setMetrics] = useState<Metrics>({ eyeContact: false, posture: "unknown" });
+  const [metrics, setMetrics] = useState<BodyMetrics>(UNSEEN);
   const [questionIndex, setQuestionIndex] = useState(1);
   const [aiFeedback, setAiFeedback] = useState<AIFeedback | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
   const [feedbackError, setFeedbackError] = useState("");
-  const [stutterData, setStutterData] = useState<StutterData | null>(null);
+  const [speech, setSpeech] = useState<SpeechReport | null>(null);
+  const [body, setBody] = useState<BodyReport | null>(null);
+  const tallyRef = useRef<BodyTally | null>(null); // only set while recording
   const [allQuestions, setAllQuestions] = useState<string[]>(DEFAULT_QUESTIONS);
 
   useEffect(() => {
@@ -70,17 +71,19 @@ export default function InterviewPage() {
     setTranscript((prev) => (prev ? prev + " " + text : text));
   }, []);
 
-  const handleFinalTranscript = useCallback((text: string) => {
-    setTranscript(text);
-  }, []);
-
-  const handleMetrics = useCallback((m: Metrics) => {
+  const handleMetrics = useCallback((m: BodyMetrics) => {
+    tallyRef.current?.add(m);
     setMetrics((old) => (old.eyeContact === m.eyeContact && old.posture === m.posture ? old : m));
   }, []);
 
-  const handleStutterData = useCallback((data: StutterData) => {
-    setStutterData(data);
-  }, []);
+  function handleStatus(status: RecorderStatus) {
+    setRecorder(status);
+    if (status === "recording") tallyRef.current = new BodyTally();
+    else if (tallyRef.current) {
+      setBody(tallyRef.current.report());
+      tallyRef.current = null;
+    }
+  }
 
   async function submitAnswer() {
     if (!transcript.trim()) return;
@@ -109,7 +112,8 @@ export default function InterviewPage() {
     setSubmitted(false);
     setAiFeedback(null);
     setFeedbackError("");
-    setStutterData(null);
+    setSpeech(null);
+    setBody(null);
   }
 
   function nextQuestion() {
@@ -138,7 +142,7 @@ export default function InterviewPage() {
             <Settings size={14} />
             Questions
           </Link>
-          <span className="text-xs text-gray-600 bg-gray-800 px-2.5 py-1 rounded-full">
+          <span className="text-xs text-gray-300 bg-gray-800 px-2.5 py-1 rounded-full">
             Question #{questionIndex}
           </span>
         </div>
@@ -154,27 +158,36 @@ export default function InterviewPage() {
             className="relative rounded-xl overflow-hidden bg-gray-900 w-full flex-1 min-h-[240px]"
           />
 
-          {/* Live metrics */}
-          <div className="grid grid-cols-2 gap-2">
-            <div className={`rounded-lg px-3 py-2 text-xs font-medium text-center border transition-colors ${
-              metrics.eyeContact
-                ? "bg-green-900/20 border-green-800 text-green-400"
-                : "bg-red-900/20 border-red-900 text-red-400"
-            }`}>
-              👁 {metrics.eyeContact ? "Eye contact good" : "Look at camera"}
+          {/* Live hints, only while they can still help */}
+          {!submitted && (
+            <div className="grid grid-cols-2 gap-2">
+              {[
+                metrics.eyeContact === null ? "Eyes not in view" : metrics.eyeContact ? "Looking at the camera" : "Look at the camera",
+                metrics.posture === null ? "Posture not in view" : metrics.posture === "good" ? "Sitting well" : "Sit up straight",
+              ].map((text, i) => {
+                const good = i === 0 ? metrics.eyeContact : metrics.posture === "good";
+                const unseen = i === 0 ? metrics.eyeContact === null : metrics.posture === null;
+                return (
+                  <p
+                    key={i}
+                    className={`rounded-lg px-3 py-2 text-sm font-medium text-center border ${
+                      unseen
+                        ? "bg-gray-900 border-gray-700 text-gray-300"
+                        : good
+                          ? "bg-green-950 border-green-800 text-green-300"
+                          : "bg-yellow-950 border-yellow-800 text-yellow-300"
+                    }`}
+                  >
+                    {text}
+                  </p>
+                );
+              })}
             </div>
-            <div className={`rounded-lg px-3 py-2 text-xs font-medium text-center border transition-colors ${
-              metrics.posture === "good"
-                ? "bg-green-900/20 border-green-800 text-green-400"
-                : "bg-yellow-900/20 border-yellow-900 text-yellow-400"
-            }`}>
-              🪑 {metrics.posture === "good" ? "Posture good" : "Sit straight"}
-            </div>
-          </div>
+          )}
 
           {/* Tip — sits at the bottom, same level as Submit Answer */}
           {!submitted && (
-            <p className="text-xs text-gray-600 text-center px-2">
+            <p className="text-sm text-gray-300 text-center px-2">
               Speak clearly and look at the camera throughout your answer.
             </p>
           )}
@@ -215,11 +228,10 @@ export default function InterviewPage() {
                 <div className="flex flex-col items-center gap-4">
                   <SpeechRecorder
                     onTranscript={handleTranscript}
-                    onFinalTranscript={handleFinalTranscript}
-                    onStatusChange={setRecorder}
+                    onFinalTranscript={(text, report) => { setTranscript(text); setSpeech(report); }}
+                    onStatusChange={handleStatus}
                     onStart={resetAnswer}
                     hasAnswer={!!transcript}
-                    onStutterData={handleStutterData}
                     question={question}
                   />
                   <div className="flex gap-3">
@@ -234,7 +246,7 @@ export default function InterviewPage() {
                     <button
                       onClick={submitAnswer}
                       disabled={!canSubmit}
-                      className="flex items-center gap-1.5 px-6 py-2 rounded-lg text-sm font-semibold bg-blue-500 hover:bg-blue-600 disabled:opacity-30 transition-colors"
+                      className="flex items-center gap-1.5 px-6 py-2 rounded-lg text-sm font-semibold bg-blue-600 hover:bg-blue-700 disabled:opacity-30 transition-colors"
                     >
                       Submit Answer
                       <ChevronRight size={15} />
@@ -250,18 +262,17 @@ export default function InterviewPage() {
             <>
               <FeedbackPanel
                 transcript={transcript}
-                eyeContact={metrics.eyeContact}
-                posture={metrics.posture}
+                body={body}
                 aiFeedback={aiFeedback}
                 analyzing={analyzing}
                 error={feedbackError}
                 onRetry={submitAnswer}
-                stutterData={stutterData}
+                speech={speech}
               />
               <button
                 onClick={nextQuestion}
                 disabled={analyzing}
-                className="w-full flex items-center justify-center gap-2 py-3.5 rounded-xl font-semibold bg-blue-500 hover:bg-blue-600 disabled:opacity-50 transition-colors"
+                className="w-full flex items-center justify-center gap-2 py-3.5 rounded-xl font-semibold bg-blue-600 hover:bg-blue-700 disabled:opacity-50 transition-colors"
               >
                 Next Question
                 <ChevronRight size={17} />

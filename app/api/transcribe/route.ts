@@ -70,6 +70,7 @@ export async function POST(req: NextRequest) {
     const verbatim = verbatimRes?.ok ? await verbatimRes.json().catch(() => null) : null;
     return NextResponse.json({
       transcript: typeof clean.text === "string" ? clean.text.trim() : "",
+      verbatim: typeof verbatim?.text === "string" ? verbatim.text.trim() : "",
       words: Array.isArray(verbatim?.words) ? verbatim.words : [],
     });
   } catch (error) {

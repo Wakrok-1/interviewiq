@@ -15,34 +15,28 @@ InterviewIQ simulates a real job interview and gives you instant, AI-driven feed
 ## Features
 
 ### AI Answer Analysis
-Every answer is evaluated by **Groq GPT-OSS 120B** across four dimensions:
-- **Relevance** — how directly the answer addresses the question
-- **Grammar & Fluency** — language quality, vocabulary, sentence structure
-- **STAR Method detection** — checks whether behavioral answers follow the Situation-Task-Action-Result structure
-- Scored feedback with specific, actionable improvement points per answer
+**GPT-OSS 120B** on Groq judges the content of every answer:
+- **Relevance**: how directly the answer addresses the question
+- **Grammar and clarity**
+- **STAR**: which of situation, task, action and result are present, for behavioral questions
+- Strengths, improvements and one tip
 
-### Hybrid Speech Transcription
-Two-layer transcription system that balances speed and accuracy:
-- **Live captions** — Web Speech API delivers real-time on-screen text as you speak
-- **Accurate final transcript** — Groq Whisper large-v3 processes each answer after you finish for high-accuracy text used in AI scoring
-- Both outputs are combined so you get instant feedback without sacrificing transcript quality
+The overall score is a fixed sum in code (`lib/score.ts`), not a number from the AI.
 
-### Stutter & Fluency Detection
-- Diffs Web Speech vs Whisper transcripts to surface repeated words and phrases
-- Uses Whisper word-level timestamps to detect unnatural pauses mid-answer
-- Flags stutter patterns in the feedback report
+### Transcription
+- **Live captions** from the Web Speech API, where the browser has it
+- **Final transcript** from Groq Whisper large-v3, plus a word-for-word reading with word times
 
-### Eye Contact Tracking
-- **MediaPipe FaceLandmarker** tracks 478 facial landmarks at real-time frame rate
-- Eye Aspect Ratio (EAR) calculation distinguishes open eyes from blinks
-- 12-frame rolling window smoothing eliminates false positives from natural blinks
-- Produces a percentage eye contact score for the full session
+### Fluency, marked in your answer
+- Fillers, repeated words and long pauses are marked where they happened (`lib/speech.ts`)
+- "Like" or "you know" only count when they stand apart from the sentence
+- Pace in words per minute
 
-### Posture Detection
-- **MediaPipe PoseLandmarker** monitors shoulder alignment relative to camera center
-- Falls back to face landmark position when full upper body isn't in frame
-- Rolling smoothing distinguishes a real slouch from momentary movement
-- Gives a posture consistency score alongside visual cues during the interview
+### Eye Contact and Posture
+- **MediaPipe** Face and Pose Landmarker run in the browser. Video is never uploaded
+- Checked about ten times a second while recording, and shown as the share of the whole answer
+- Eye contact uses the direction of the head, the irises and the eyelids, compared with the person's own normal
+- Shown separately from the score, because it is a rough check
 
 ### Custom Questions
 - Create and save your own interview question sets for any role or domain
@@ -80,7 +74,7 @@ Two-layer transcription system that balances speed and accuracy:
 ## Run Locally
 
 ### Prerequisites
-- Node.js 18+
+- Node.js 22+
 - Groq API key — free at [console.groq.com](https://console.groq.com)
 - Supabase project — free at [supabase.com](https://supabase.com)
 
@@ -99,6 +93,7 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
 
 ```bash
 npm run dev
+npm test
 ```
 
 Open `http://localhost:3000`

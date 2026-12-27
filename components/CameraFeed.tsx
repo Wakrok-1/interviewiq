@@ -2,35 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import { FaceLandmarker, PoseLandmarker, FilesetResolver } from "@mediapipe/tasks-vision";
-
-interface FaceMetrics {
-  eyeContact: boolean;
-  posture: "good" | "poor" | "unknown";
-}
+import { eyeOpenness, looksAtCamera, median, readPosture, type BodyMetrics } from "@/lib/body";
 
 interface Props {
-  onMetrics: (metrics: FaceMetrics) => void;
+  onMetrics: (metrics: BodyMetrics) => void;
   className?: string;
 }
-
-// Face landmark indices
-const L_IRIS = 468;
-const R_IRIS = 473;
-const L_EYE_INNER = 133;
-const L_EYE_OUTER = 33;
-const R_EYE_INNER = 362;
-const R_EYE_OUTER = 263;
-const L_EYE_UPPER = 159;
-const L_EYE_LOWER = 145;
-const R_EYE_UPPER = 386;
-const R_EYE_LOWER = 374;
-
-// Pose landmark indices
-const POSE_LEFT_SHOULDER = 11;
-const POSE_RIGHT_SHOULDER = 12;
-const POSE_LEFT_EAR = 7;
-const POSE_RIGHT_EAR = 8;
-const POSE_NOSE = 0;
 
 // Module-level cache — persists across navigations, loads once
 let cachedFace: FaceLandmarker | null = null;
@@ -70,22 +47,8 @@ function getModels(): Promise<void> {
 
 // Ten checks a second are enough, and keep the phone cool
 const CHECK_EVERY_MS = 100;
-// Majority vote over the last checks, so a blink does not count
-const SMOOTH_FRAMES = 6;
-const eyeContactBuffer: boolean[] = [];
-const postureBuffer: Array<"good" | "poor"> = [];
-
-function smoothBool(buffer: boolean[], value: boolean): boolean {
-  buffer.push(value);
-  if (buffer.length > SMOOTH_FRAMES) buffer.shift();
-  return buffer.filter(Boolean).length > buffer.length / 2;
-}
-
-function smoothPosture(buffer: Array<"good" | "poor">, value: "good" | "poor"): "good" | "poor" {
-  buffer.push(value);
-  if (buffer.length > SMOOTH_FRAMES) buffer.shift();
-  return buffer.filter((v) => v === "good").length > buffer.length / 2 ? "good" : "poor";
-}
+// Remembers about 30 seconds of eyelid height, to know this person's normal
+const OPENNESS_CHECKS = 300;
 
 export default function CameraFeed({ onMetrics, className }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -100,6 +63,7 @@ export default function CameraFeed({ onMetrics, className }: Props) {
     let stopped = false;
     let frame = 0;
     let lastCheck = 0;
+    const openness: number[] = [];
 
     async function init() {
       // Show the camera first. The model is a big download and may fail on its own.
@@ -150,94 +114,19 @@ export default function CameraFeed({ onMetrics, className }: Props) {
       } catch {
         cancelAnimationFrame(frame);
         setModel("failed");
-        onMetricsRef.current({ eyeContact: false, posture: "unknown" });
+        onMetricsRef.current({ eyeContact: null, posture: null });
         return;
       }
 
-      // --- Eye contact ---
-      let rawEyeContact = false;
-      if (faceResult.faceLandmarks?.length) {
-        const lm = faceResult.faceLandmarks[0];
-
-        // Eye Aspect Ratio — checks if eyes are actually open
-        const leftEAR = Math.abs(lm[L_EYE_UPPER].y - lm[L_EYE_LOWER].y) /
-          (Math.abs(lm[L_EYE_INNER].x - lm[L_EYE_OUTER].x) + 1e-6);
-        const rightEAR = Math.abs(lm[R_EYE_UPPER].y - lm[R_EYE_LOWER].y) /
-          (Math.abs(lm[R_EYE_INNER].x - lm[R_EYE_OUTER].x) + 1e-6);
-        const eyesOpen = leftEAR > 0.02 && rightEAR > 0.02;
-
-        // Iris horizontal centering
-        const leftRatio = (lm[L_IRIS].x - lm[L_EYE_OUTER].x) /
-          (lm[L_EYE_INNER].x - lm[L_EYE_OUTER].x + 1e-6);
-        const rightRatio = (lm[R_IRIS].x - lm[R_EYE_OUTER].x) /
-          (lm[R_EYE_INNER].x - lm[R_EYE_OUTER].x + 1e-6);
-        const iriscentred = leftRatio > 0.25 && leftRatio < 0.75 &&
-          rightRatio > 0.25 && rightRatio < 0.75;
-
-        rawEyeContact = eyesOpen && iriscentred;
+      const face = faceResult.faceLandmarks?.[0];
+      let eyeContact: boolean | null = null;
+      if (face) {
+        const open = eyeOpenness(face, video.videoWidth / video.videoHeight);
+        openness.push(open);
+        if (openness.length > OPENNESS_CHECKS) openness.shift();
+        eyeContact = looksAtCamera(face, open, median(openness));
       }
-
-      // --- Posture (body-based via PoseLandmarker) ---
-      let rawPosture: "good" | "poor" = "poor";
-      if (poseResult.landmarks?.length) {
-        const lm = poseResult.landmarks[0];
-        const ls = lm[POSE_LEFT_SHOULDER];
-        const rs = lm[POSE_RIGHT_SHOULDER];
-        const le = lm[POSE_LEFT_EAR];
-        const re = lm[POSE_RIGHT_EAR];
-        const nose = lm[POSE_NOSE];
-
-        // Check visibility — if landmarks aren't visible, posture is unknown
-        const shouldersVisible = (ls.visibility ?? 0) > 0.5 && (rs.visibility ?? 0) > 0.5;
-
-        if (shouldersVisible) {
-          // 1. Shoulders should be roughly level (not heavily tilted)
-          const shoulderTilt = Math.abs(ls.y - rs.y);
-
-          // 2. Shoulders should not be raised too high (toward ears)
-          const earMidY = (le.y + re.y) / 2;
-          const shoulderMidY = (ls.y + rs.y) / 2;
-          const shouldersRaised = shoulderMidY < earMidY + 0.08; // shoulders too close to ears
-
-          // 3. Head should not be pitched too far down (nose much lower than ears)
-          const noseDrop = nose.y - earMidY;
-          const headDown = noseDrop > 0.12;
-
-          // 4. Shoulders should be wide enough (not hunched/rounded forward)
-          const shoulderWidth = Math.abs(ls.x - rs.x);
-          const tooNarrow = shoulderWidth < 0.2;
-
-          rawPosture = shoulderTilt < 0.08 && !shouldersRaised && !headDown && !tooNarrow
-            ? "good"
-            : "poor";
-        } else {
-          // Fallback to face-only if pose not visible
-          if (faceResult.faceLandmarks?.length) {
-            const lm = faceResult.faceLandmarks[0];
-            const earSpan = Math.abs(lm[234].x - lm[454].x);
-            const earMidY = (lm[234].y + lm[454].y) / 2;
-            const noseDrop = lm[1].y - earMidY;
-            rawPosture = earSpan > 0.15 && noseDrop < 0.15 ? "good" : "poor";
-          }
-        }
-      } else if (faceResult.faceLandmarks?.length) {
-        // No pose detected — face fallback
-        const lm = faceResult.faceLandmarks[0];
-        const earSpan = Math.abs(lm[234].x - lm[454].x);
-        const earMidY = (lm[234].y + lm[454].y) / 2;
-        const noseDrop = lm[1].y - earMidY;
-        rawPosture = earSpan > 0.15 && noseDrop < 0.15 ? "good" : "poor";
-      }
-
-      if (!faceResult.faceLandmarks?.length && !poseResult.landmarks?.length) {
-        onMetricsRef.current({ eyeContact: false, posture: "unknown" });
-        return;
-      }
-
-      onMetricsRef.current({
-        eyeContact: smoothBool(eyeContactBuffer, rawEyeContact),
-        posture: smoothPosture(postureBuffer, rawPosture),
-      });
+      onMetricsRef.current({ eyeContact, posture: readPosture(poseResult.landmarks?.[0], face) });
     }
 
     init();
