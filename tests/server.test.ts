@@ -111,9 +111,15 @@ describe("POST /api/analyze", () => {
   });
   it("marks a short follow-up answer as a follow-up", async () => {
     groq.mockImplementation(async () => reply(JSON.stringify({ ...SENT, sentenceParts: { 1: ["answer", "detail", "result"] } })));
-    const res = await analyze(ask({ question: "How much time did that tool save?", transcript: "It saved the team about four hours every week.", before: answer }));
+    const res = await analyze(ask({ question: "How much time did that tool save?", transcript: "It saved the team about four hours every week.", kind: "followup", before: answer }));
     expect(await res.json()).toMatchObject({ kind: "followup", sentenceParts: [["answer", "detail"]] });
     expect(JSON.parse(JSON.parse(groq.mock.calls[0][1].body).messages[1].content).before).toEqual({ question: answer.question, answer: answer.transcript });
+  });
+  it("trusts the kind that the interview chose, not the words of the AI", async () => {
+    groq.mockImplementation(async () => reply(JSON.stringify(SENT)));
+    const odd = "Could you walk me through a moment when your team was under pressure?";
+    expect((await (await analyze(ask({ ...answer, question: odd, kind: "story" }))).json()).kind).toBe("story");
+    expect((await (await analyze(ask({ ...answer, question: odd, kind: "toString" }))).json()).kind).toBe("direct");
   });
   it("limits one visitor", async () => {
     groq.mockImplementation(async () => reply(JSON.stringify(SENT)));

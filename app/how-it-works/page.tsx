@@ -28,9 +28,9 @@ const sections = [
   },
   {
     title: "Three kinds of questions",
-    tech: "Fixed rules on the words of the question",
+    tech: "Fixed rules, not the AI",
     description:
-      "Not every question asks for a story, so each kind has its own idea of a full answer. You see the kind before you answer.",
+      "Not every question asks for a story, so each kind has its own idea of a full answer. You see the kind before you answer. In a full interview the app chooses the kind first, and then the AI writes a question for it.",
     details: [
       'Story question, such as "Tell me about a time...": situation, task, action, result. This is often called STAR',
       'Direct question, such as "What motivates you?": point, reason, example',

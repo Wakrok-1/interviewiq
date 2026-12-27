@@ -54,7 +54,7 @@ export default function InterviewPage() {
 
   async function mark(transcript: string) {
     setFeedbackError("");
-    const result = await markAnswer(question, transcript);
+    const result = await markAnswer(question, transcript, kind);
     if ("error" in result) setFeedbackError(result.error);
     else setFeedback(result.feedback);
   }

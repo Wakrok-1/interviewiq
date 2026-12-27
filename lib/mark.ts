@@ -1,14 +1,16 @@
 import { isFeedback, type AIFeedback } from "./feedback";
+import type { QuestionKind } from "./question-kind";
 
 export type Marked = { feedback: AIFeedback } | { error: string };
 
-/** Sends one answer to be marked. `before` is the turn that a follow-up question is about. */
+/** Sends one answer to be marked, by the rules of its kind of question. `before` is the turn that a follow-up question is about. */
 export async function markAnswer(
   question: string,
   transcript: string,
+  kind: QuestionKind,
   before?: { question: string; transcript: string }
 ): Promise<Marked> {
-  return post("/api/analyze", { question, transcript, before: before && { question: before.question, transcript: before.transcript } }).then(
+  return post("/api/analyze", { question, transcript, kind, before: before && { question: before.question, transcript: before.transcript } }).then(
     (r) => ("error" in r ? r : isFeedback(r.data) ? { feedback: r.data } : { error: "The feedback did not load. Try again." })
   );
 }

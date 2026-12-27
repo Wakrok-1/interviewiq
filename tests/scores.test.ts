@@ -102,7 +102,7 @@ describe("kinds of questions", () => {
   });
   it.each([
     ["Give me an example of a hard decision", "story"], ["Have you ever missed a deadline?", "story"],
-    ["What is your biggest achievement?", "direct"], ["Describe your ideal job", "direct"], ["Walk me through your CV", "intro"],
+    ["What is your biggest achievement?", "story"], ["How did you handle a conflict?", "story"], ["Tell me about an experience that changed you", "story"], ["How do you handle conflict?", "direct"], ["What would you do if a deadline moved?", "direct"], ["Describe your ideal job", "direct"], ["Walk me through your CV", "intro"],
   ])("%s: %s", (q, kind) => expect(questionKind(q)).toBe(kind));
 });
 

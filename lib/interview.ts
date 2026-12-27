@@ -1,10 +1,19 @@
 import type { BodyReport } from "./body";
 import type { AIFeedback } from "./feedback";
+import type { QuestionKind } from "./question-kind";
 import { totalScore } from "./score";
 import { plain, type SpeechReport } from "./speech";
 
 /** What each turn of the interview is for. Fixed here, so the AI only writes the words. */
 export type Step = "opening" | "story" | "gap" | "followup";
+
+/** How the answer to each step is marked. Decided here, never guessed from the words of the AI. */
+export const STEP_KIND: Record<Step, QuestionKind> = {
+  opening: "intro",
+  story: "story",
+  gap: "direct",
+  followup: "followup",
+};
 
 export const PLANS = {
   short: ["opening", "followup", "story", "followup"],

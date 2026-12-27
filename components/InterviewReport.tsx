@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
-import { KINDS, questionKind } from "@/lib/question-kind";
-import { averageShare, turnScore, type Point, type Summary, type Turn } from "@/lib/interview";
+import { KINDS } from "@/lib/question-kind";
+import { averageShare, STEP_KIND, turnScore, type Point, type Summary, type Turn } from "@/lib/interview";
 import Fold from "./Fold";
 import MarkedAnswer from "./MarkedAnswer";
 import PenScore from "./PenScore";
@@ -120,7 +120,7 @@ export default function InterviewReport({ title, date, score, summary, turns, ch
                 {!turn.feedback && (
                   <p className="mb-4">
                     {turn.transcript ? "Too short to mark, so it counts as 0." : "No answer, so it counts as 0."}{" "}
-                    {KINDS[turn.step === "followup" ? "followup" : questionKind(turn.question)].help}
+                    {KINDS[STEP_KIND[turn.step]].help}
                   </p>
                 )}
                 {turn.transcript && (

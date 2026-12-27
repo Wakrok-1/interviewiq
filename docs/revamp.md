@@ -79,6 +79,12 @@ Done before step 3, so the new screens of step 3 are built once. The old app is 
 - The interview survives a refresh (sessionStorage). The last 15 reports are at `/results` (localStorage).
 - The main weak point goes into the next interview.
 
+### Which kind of question is it?
+- Full interview: the app decides the kind (`STEP_KIND`), then the AI writes a question for it. Before, the kind was
+  guessed from the words of the AI, so an unusual wording could be marked by the wrong rules.
+- Built-in and own questions: fixed rules on the words (`questionKind`).
+- Home: a random question first, without a form. The interview for a real job is the second button.
+
 ### Shorter feedback
 - One answer: the marked text, at most two notes, and what worked. The numbers open under "How you got this score".
 - Report: one summary, two areas to improve, two strengths. Everything else is one line each that opens.

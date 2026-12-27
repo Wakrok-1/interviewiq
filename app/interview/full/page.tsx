@@ -9,16 +9,15 @@ import SiteHeader from "@/components/SiteHeader";
 import { useBodyReport } from "@/hooks/use-body-report";
 import { useRecorder } from "@/hooks/use-recorder";
 import type { AIFeedback } from "@/lib/feedback";
-import { interviewScore, PLANS, type Setup, type Summary, type Turn } from "@/lib/interview";
+import { interviewScore, PLANS, STEP_KIND, type Setup, type Summary, type Turn } from "@/lib/interview";
 import { markAnswer, post } from "@/lib/mark";
-import { KINDS, questionKind, type QuestionKind } from "@/lib/question-kind";
+import { KINDS } from "@/lib/question-kind";
 import { keepResult, loadAllResults, type Place } from "@/lib/account";
 import { loadDraft, saveDraft, type Draft } from "@/lib/saved";
 import { countWords, minWords, type SpeechReport } from "@/lib/speech";
 
 const EMPTY: Setup = { job: "", ad: "", resume: "", length: "short", focus: "" };
-const kindOf = (turn: Pick<Turn, "step" | "question">): QuestionKind =>
-  turn.step === "followup" ? "followup" : questionKind(turn.question);
+const kindOf = (turn: Turn) => STEP_KIND[turn.step];
 
 type Phase = "loading" | "setup" | "interview" | "report";
 
@@ -54,7 +53,7 @@ export default function FullInterviewPage() {
     const key = `${turn.question}\n${turn.transcript}`;
     let running = marks.current.get(key);
     if (!running) {
-      running = markAnswer(turn.question, turn.transcript, turn.step === "followup" ? all[i - 1] : undefined).then((r) => {
+      running = markAnswer(turn.question, turn.transcript, kindOf(turn), turn.step === "followup" ? all[i - 1] : undefined).then((r) => {
         if ("feedback" in r) return r.feedback;
         marks.current.delete(key); // so the report can try again
         return null;
@@ -144,7 +143,7 @@ export default function FullInterviewPage() {
 
   if (phase === "interview") {
     const at = Math.min(turns.length, plan.length - 1);
-    const kind = kindOf({ step: plan[at], question });
+    const kind = STEP_KIND[plan[at]];
     // While the next question is being written, or when that failed
     const between = busy || !!error;
     return (

@@ -57,13 +57,22 @@ const INTRO = /\babout yourself\b|\bintroduce yourself\b|\bwalk me through your 
 const STORY = [
   /\ba time\b/i,
   /\bhave you ever\b/i,
-  /\b(tell me about|describe|share|give me|give) (a|an|one|your (biggest|greatest|hardest|proudest)) (\w+ )?(situation|challenge|conflict|project|mistake|failure|problem|achievement|accomplishment|example)\b/i,
+  /\b(how|when|what) did you\b/i,
+  /\bthe last time you\b/i,
+  /\bwhat (is|was) (the|your) (biggest|greatest|hardest|proudest|worst) (challenge|mistake|failure|achievement|accomplishment|project)\b/i,
+  /\b(tell me about|describe|share|give me|give) (a|an|one|your (biggest|greatest|hardest|proudest)) (\w+ )?(situation|challenge|conflict|project|mistake|failure|problem|achievement|accomplishment|example|experience)\b/i,
 ];
 
-/** Fixed rules, so the same question is always marked in the same way. */
+/**
+ * For the built-in questions and the ones people add: fixed rules, so the same question is always
+ * marked in the same way. The full interview does not use this, because there we know the kind
+ * before the AI writes the question.
+ */
 export function questionKind(question: string): QuestionKind {
   if (INTRO.test(question)) return "intro";
   return STORY.some((rule) => rule.test(question)) ? "story" : "direct";
 }
+
+export const isKind = (value: unknown): value is QuestionKind => typeof value === "string" && Object.hasOwn(KINDS, value);
 
 export const partKeys = (kind: QuestionKind) => Object.keys(KINDS[kind].parts) as PartKey[];

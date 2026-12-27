@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { apiError, guard } from "@/lib/api-guard";
 import { askJson } from "@/lib/ai";
 import { parseFeedback } from "@/lib/feedback";
-import { KINDS, partKeys, questionKind, type QuestionKind } from "@/lib/question-kind";
+import { isKind, KINDS, partKeys, questionKind, type QuestionKind } from "@/lib/question-kind";
 import { splitSentences } from "@/lib/sentences";
 import { countWords, minWords } from "@/lib/speech";
 
@@ -44,7 +44,7 @@ export async function POST(req: NextRequest) {
   if (answer.length > MAX_ANSWER) return apiError("The answer is too long. Keep it under 5 minutes.", 413);
 
   const followUp = body?.before && typeof body.before === "object";
-  const kind = followUp ? "followup" : questionKind(question);
+  const kind = isKind(body?.kind) ? body.kind : questionKind(question);
   if (countWords(answer) < minWords(kind)) return apiError("The answer is too short to mark.", 422);
 
   const sentences = splitSentences(answer);

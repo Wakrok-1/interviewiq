@@ -40,9 +40,10 @@ export default function Home() {
             your story is missing.
           </p>
           <div className="mt-8 max-w-md">
-            <Link href="/interview/full" className="btn btn-red w-full sm:w-auto">Start a full interview</Link>
-            <p className="mt-2">For one job, with follow-up questions about what you said, and a report at the end.</p>
-            <Link href="/interview" className="link mt-3">Or practise one question</Link>
+            <Link href="/interview" className="btn btn-red w-full sm:w-auto">Start with a random question</Link>
+            <p className="mt-2">One question, marked straight away. Nothing to fill in.</p>
+            <Link href="/interview/full" className="btn-outline mt-6 w-full sm:w-auto">Interview for a real job</Link>
+            <p className="mt-2">Questions made for that job, with follow-ups about what you said, and a report at the end.</p>
           </div>
           <p className="mt-4 max-w-sm text-soft">Free, no account needed. You need a microphone. The camera is optional.</p>
         </div>
