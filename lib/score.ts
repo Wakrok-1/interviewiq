@@ -1,4 +1,5 @@
-import { missingParts, STAR_KEYS, type AIFeedback } from "./feedback";
+import { missingParts, type AIFeedback } from "./feedback";
+import { partKeys } from "./question-kind";
 
 export interface ScorePart {
   label: string;
@@ -10,30 +11,29 @@ export interface ScorePart {
 export interface Score {
   overall: number;
   parts: ScorePart[];
+  /** True when the answer missed the question, so the total was held down */
+  held: boolean;
 }
+
+/** Good grammar cannot rescue an answer to another question */
+export const MAX_ABOVE_RELEVANCE = 10;
 
 /**
  * The AI judges the content, this adds it up. Fluency is measured from the
  * recording. When it is missing, the other parts share its weight.
  */
 export function totalScore(feedback: AIFeedback, fluency: number | null): Score {
-  const star = feedback.sentenceParts !== null;
-  const found = STAR_KEYS.length - missingParts(feedback.sentenceParts).length;
-  const parts: ScorePart[] = star
-    ? [
-        { label: `Structure, ${found} of 4 parts`, score: found * 25, weight: 40 },
-        { label: "Answers the question", score: feedback.relevanceScore, weight: 30 },
-        { label: "Grammar and clarity", score: feedback.grammarScore, weight: 15 },
-      ]
-    : [
-        { label: "Answers the question", score: feedback.relevanceScore, weight: 50 },
-        { label: "Grammar and clarity", score: feedback.grammarScore, weight: 25 },
-      ];
-  if (fluency !== null) parts.push({ label: "Fluency", score: fluency, weight: star ? 15 : 25 });
+  const wanted = partKeys(feedback.kind).length;
+  const found = wanted - missingParts(feedback).length;
+  const parts: ScorePart[] = [
+    { label: `Structure, ${found} of ${wanted} parts`, score: Math.round((found / wanted) * 100), weight: 40 },
+    { label: "Answers the question", score: feedback.relevanceScore, weight: 30 },
+    { label: "Grammar and clarity", score: feedback.grammarScore, weight: 15 },
+  ];
+  if (fluency !== null) parts.push({ label: "Fluency", score: fluency, weight: 15 });
 
   const total = parts.reduce((sum, p) => sum + p.weight, 0);
-  return {
-    overall: Math.round(parts.reduce((sum, p) => sum + p.score * p.weight, 0) / total),
-    parts: parts.map((p) => ({ ...p, weight: Math.round((p.weight / total) * 100) })),
-  };
+  const sum = Math.round(parts.reduce((all, p) => all + p.score * p.weight, 0) / total);
+  const limit = feedback.relevanceScore + MAX_ABOVE_RELEVANCE;
+  return { overall: Math.min(sum, limit), parts, held: sum > limit };
 }

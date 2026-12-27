@@ -31,6 +31,10 @@ export const PAUSE_IN_SENTENCE = 1;
 /** Between sentences people breathe and think, so allow more */
 export const PAUSE_BETWEEN_SENTENCES = 2.5;
 const MIN_WORDS_TO_JUDGE = 20;
+/** Below this there is no answer to mark. Whisper can also write "Thank you." for silence. */
+export const MIN_ANSWER_WORDS = 15;
+
+export const countWords = (text: string) => text.split(/\s+/).filter((part) => plain(part)).length;
 
 const SOUNDS = /^(u+h*m+|u+h+|e+r+m*|h+m+|m+h*m+)$/;
 // Real words that are only fillers when they stand apart: "It was, like, hard"

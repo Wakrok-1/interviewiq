@@ -3,12 +3,13 @@
 import { useEffect, useRef, useState } from "react";
 import { FaceLandmarker, PoseLandmarker, FilesetResolver } from "@mediapipe/tasks-vision";
 import { VideoOff } from "lucide-react";
-import { eyeOpenness, hintFor, looksAtCamera, median, readPosture, type BodyMetrics } from "@/lib/body";
+import { eyeOpenness, hintFor, looksAtCamera, median, readPosture, readShoulders, type BodyMetrics } from "@/lib/body";
 
 interface Props {
   onMetrics: (metrics: BodyMetrics) => void;
   /** One short line about the camera: a problem, or advice while practising */
   onNote: (note: string) => void;
+  onOff: (off: boolean) => void;
   className?: string;
 }
 
@@ -53,19 +54,21 @@ const CHECK_EVERY_MS = 100;
 const NO_CHECK = "Eye contact cannot be checked right now. Your answer still gets marked.";
 // Advice looks at the last 1.5 seconds, so a blink changes nothing
 const HINT_CHECKS = 15;
-// Remembers about 30 seconds of eyelid height, to know this person's normal
-const OPENNESS_CHECKS = 300;
+// Remembers about 30 seconds of eyelid and shoulder height, to know this person's normal
+const NORMAL_CHECKS = 300;
 
-export default function CameraFeed({ onMetrics, onNote, className }: Props) {
+export default function CameraFeed({ onMetrics, onNote, onOff, className }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const onMetricsRef = useRef(onMetrics);
   const onNoteRef = useRef(onNote);
+  const onOffRef = useRef(onOff);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     onMetricsRef.current = onMetrics;
     onNoteRef.current = onNote;
-  }, [onMetrics, onNote]);
+    onOffRef.current = onOff;
+  }, [onMetrics, onNote, onOff]);
 
   useEffect(() => {
     let stream: MediaStream | null = null;
@@ -73,6 +76,7 @@ export default function CameraFeed({ onMetrics, onNote, className }: Props) {
     let frame = 0;
     let lastCheck = 0;
     const openness: number[] = [];
+    const necks: number[] = [];
     const recent: BodyMetrics[] = [];
     const note = (text: string) => onNoteRef.current(text);
 
@@ -92,11 +96,12 @@ export default function CameraFeed({ onMetrics, onNote, className }: Props) {
         video.srcObject = opened;
         await video.play().catch(() => { /* the browser starts it on the next tap */ });
         if (stopped) return;
-        note("Checking your camera picture...");
+        note("Getting the camera check ready. You can start already.");
       } catch (error) {
         if (stopped) return;
         const name = error instanceof Error ? error.name : "";
         setFailed(true);
+        onOffRef.current(true);
         note(
           name === "NotAllowedError"
             ? "The camera is blocked. You can still practise without it."
@@ -123,6 +128,8 @@ export default function CameraFeed({ onMetrics, onNote, className }: Props) {
       const now = performance.now();
       if (!video || !cachedFace || !cachedPose || video.readyState < 2 || now - lastCheck < CHECK_EVERY_MS) return;
       lastCheck = now;
+      // iPhones can pause the picture when the microphone starts
+      if (video.paused) video.play().catch(() => {});
 
       let faceResult, poseResult;
       try {
@@ -135,15 +142,21 @@ export default function CameraFeed({ onMetrics, onNote, className }: Props) {
         return;
       }
 
+      const aspect = video.videoWidth / video.videoHeight;
       const face = faceResult.faceLandmarks?.[0];
       let eyeContact: boolean | null = null;
       if (face) {
-        const open = eyeOpenness(face, video.videoWidth / video.videoHeight);
+        const open = eyeOpenness(face, aspect);
         openness.push(open);
-        if (openness.length > OPENNESS_CHECKS) openness.shift();
+        if (openness.length > NORMAL_CHECKS) openness.shift();
         eyeContact = looksAtCamera(face, open, median(openness));
       }
-      const metrics = { eyeContact, posture: readPosture(poseResult.landmarks?.[0], face) };
+      const shoulders = readShoulders(poseResult.landmarks?.[0], aspect);
+      if (shoulders) {
+        necks.push(shoulders.neck);
+        if (necks.length > NORMAL_CHECKS) necks.shift();
+      }
+      const metrics = { eyeContact, posture: readPosture(shoulders, median(necks)) };
       onMetricsRef.current(metrics);
       recent.push(metrics);
       if (recent.length > HINT_CHECKS) recent.shift();
@@ -161,10 +174,10 @@ export default function CameraFeed({ onMetrics, onNote, className }: Props) {
   }, []);
 
   return (
-    <div className={`relative overflow-hidden bg-mist ${className}`}>
+    <div className={`overflow-hidden bg-mist ${className}`}>
       <video
         ref={videoRef}
-        className="w-full h-full object-cover scale-x-[-1]"
+        className="absolute inset-0 h-full w-full object-cover object-[50%_25%] scale-x-[-1]"
         aria-label="Your camera"
         muted
         playsInline

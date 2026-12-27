@@ -1,4 +1,4 @@
-import type { StarKey } from "./feedback";
+import type { PartKey } from "./question-kind";
 import { endsSentence, plain, type Token } from "./speech";
 
 export function splitSentences(text: string): string[] {
@@ -16,7 +16,7 @@ export function splitSentences(text: string): string[] {
 }
 
 export interface Row {
-  labels: StarKey[];
+  labels: PartKey[];
   tokens: Token[];
 }
 
@@ -45,18 +45,18 @@ function align(from: string[], to: string[]): number[] {
 }
 
 /**
- * Splits the answer into rows, one for each STAR part, so the part can be written in the
+ * Splits the answer into rows, one for each part of a full answer, so the part can be written in the
  * margin. The AI read the clean transcript and the page shows the word-for-word one, so
  * the start of each sentence is looked up by matching the words of both.
  */
-export function marginRows(tokens: Token[], transcript: string, parts: StarKey[][]): Row[] {
+export function marginRows(tokens: Token[], transcript: string, parts: PartKey[][]): Row[] {
   const sentences = splitSentences(transcript).map((s) => s.split(" ").map(plain));
   const places = align(sentences.flat(), tokens.map((t) => plain(t.text)));
 
   const rows: Row[] = [];
   let from = 0;
   let word = 0;
-  let labels: StarKey[] = [];
+  let labels: PartKey[] = [];
   sentences.forEach((sentence, i) => {
     const next = parts[i] ?? [];
     const first = places.slice(word, word + sentence.length).findIndex((p) => p >= 0);

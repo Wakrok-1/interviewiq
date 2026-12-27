@@ -16,6 +16,7 @@ export interface BodyMetrics {
 const LEFT = { iris: 468, inner: 133, outer: 33, upper: 159, lower: 145 };
 const RIGHT = { iris: 473, inner: 362, outer: 263, upper: 386, lower: 374 };
 const NOSE_TIP = 1;
+const CHIN = 152;
 const FACE_EDGES = [234, 454];
 
 const between = (n: number, low: number, high: number) => n > low && n < high;
@@ -29,14 +30,17 @@ export function eyeOpenness(face: Point[], aspect: number): number {
 }
 
 /**
- * Looking at the camera: head not turned away, irises near the middle, and eyelids not
+ * Looking at the camera: head not turned away or dropped, irises near the middle, and eyelids not
  * lowered. Lowered is judged against `usualOpenness`, the person's own normal, because
  * eye shapes differ.
  */
 export function looksAtCamera(face: Point[], openness: number, usualOpenness: number): boolean {
   const headForward = between(across(face[NOSE_TIP], face[FACE_EDGES[0]], face[FACE_EDGES[1]]), 0.32, 0.68);
   const irisCentred = [LEFT, RIGHT].every((e) => between(across(face[e.iris], face[e.outer], face[e.inner]), 0.25, 0.75));
-  return headForward && irisCentred && openness > usualOpenness * 0.6;
+  // Where the nose sits between eyes and chin. About 0.38 when level, more when the head drops.
+  const eyes = (face[LEFT.outer].y + face[RIGHT.outer].y) / 2;
+  const headLevel = between((face[NOSE_TIP].y - eyes) / (face[CHIN].y - eyes || 1e-6), 0.2, 0.55);
+  return headForward && headLevel && irisCentred && openness > usualOpenness * 0.6;
 }
 
 export function median(values: number[]): number {
@@ -45,23 +49,32 @@ export function median(values: number[]): number {
   return sorted[Math.floor(sorted.length / 2)];
 }
 
-export function readPosture(pose: Point[] | undefined, face: Point[] | undefined): Posture | null {
-  if (pose) {
-    const [nose, leftEar, rightEar, left, right] = [pose[0], pose[7], pose[8], pose[11], pose[12]];
-    if ((left.visibility ?? 0) > 0.5 && (right.visibility ?? 0) > 0.5) {
-      const ears = (leftEar.y + rightEar.y) / 2;
-      const shoulders = (left.y + right.y) / 2;
-      const level = Math.abs(left.y - right.y) < 0.08;
-      const relaxed = shoulders >= ears + 0.08;
-      const headUp = nose.y - ears <= 0.12;
-      const open = Math.abs(left.x - right.x) >= 0.2;
-      return level && relaxed && headUp && open ? "good" : "poor";
-    }
-  }
-  if (!face) return null;
-  // Shoulders not in the picture: go by the head only
-  const [a, b] = FACE_EDGES.map((i) => face[i]);
-  return Math.abs(a.x - b.x) > 0.15 && face[NOSE_TIP].y - (a.y + b.y) / 2 < 0.15 ? "good" : "poor";
+export interface Shoulders {
+  /** Slope of the shoulders, 0 is level */
+  slope: number;
+  /** Height of the ears above the shoulders */
+  neck: number;
+}
+
+/**
+ * Everything is measured in shoulder widths, so sitting close, sitting far away, a phone and a
+ * laptop give the same numbers. null when the shoulders are not in the picture.
+ */
+export function readShoulders(pose: Point[] | undefined, aspect: number): Shoulders | null {
+  if (!pose) return null;
+  const [leftEar, rightEar, left, right] = [pose[7], pose[8], pose[11], pose[12]];
+  if ([left, right].some((p) => (p.visibility ?? 0) < 0.5 || p.y > 1)) return null;
+  const width = Math.hypot((left.x - right.x) * aspect, left.y - right.y) || 1e-6;
+  return {
+    slope: Math.abs(left.y - right.y) / width,
+    neck: ((left.y + right.y) / 2 - (leftEar.y + rightEar.y) / 2) / width,
+  };
+}
+
+/** Good: shoulders about level, and not sunk compared with how this person usually sits. */
+export function readPosture(shoulders: Shoulders | null, usualNeck: number): Posture | null {
+  if (!shoulders) return null;
+  return shoulders.slope < 0.36 && shoulders.neck > Math.max(0.3, usualNeck * 0.8) ? "good" : "poor";
 }
 
 /** One line of advice from the last few checks. */
@@ -73,34 +86,43 @@ export function hintFor(recent: BodyMetrics[]): string {
   return poor > recent.length / 2 ? "Sit up straight" : "Good, keep looking here";
 }
 
+/** A percentage of the answer, or why there is none */
+export type Share = number | "not ready" | "too short" | "not in view";
+
 export interface BodyReport {
-  /** Percent of the answer, or null when it was seen too little to say */
-  eyeContact: number | null;
-  posture: number | null;
+  eyeContact: Share;
+  posture: Share;
 }
 
-/** Counts the checks made during one answer. */
+/** Adds up the checks made during one answer, by time, so slow phones count the same. */
 export class BodyTally {
-  private checks = 0;
+  private last: number | null = null;
+  private total = 0;
   private eyes = { seen: 0, good: 0 };
   private back = { seen: 0, good: 0 };
 
-  add(m: BodyMetrics) {
-    this.checks++;
+  /** `now` is in milliseconds */
+  add(m: BodyMetrics, now: number) {
+    // A check stands for the time since the one before, but not for a long stop
+    const time = this.last === null ? 0 : Math.min(now - this.last, 1000);
+    this.last = now;
+    this.total += time;
     if (m.eyeContact !== null) {
-      this.eyes.seen++;
-      if (m.eyeContact) this.eyes.good++;
+      this.eyes.seen += time;
+      if (m.eyeContact) this.eyes.good += time;
     }
     if (m.posture !== null) {
-      this.back.seen++;
-      if (m.posture === "good") this.back.good++;
+      this.back.seen += time;
+      if (m.posture === "good") this.back.good += time;
     }
   }
 
   report(): BodyReport {
-    // At least 3 seconds of checks, and visible for half of them
-    const share = ({ seen, good }: { seen: number; good: number }) =>
-      seen >= 30 && seen >= this.checks / 2 ? Math.round((good / seen) * 100) : null;
+    const share = ({ seen, good }: { seen: number; good: number }): Share => {
+      if (this.last === null) return "not ready";
+      if (this.total < 2000) return "too short";
+      return seen < this.total / 2 ? "not in view" : Math.round((good / seen) * 100);
+    };
     return { eyeContact: share(this.eyes), posture: share(this.back) };
   }
 }

@@ -11,12 +11,14 @@ const CONTEXT =
 const VERBATIM_PROMPT =
   "Transcribe exactly as spoken. Preserve all word repetitions, stutters, false starts, and filler sounds like um, uh, umm, uhh. Do not remove or clean up any repeated words. Example: 'I I I was um um going to the the store'";
 
-function whisper(key: string, audio: Blob, fileName: string, options: Record<string, string>) {
+function whisper(key: string, audio: Blob, fileName: string, options: Record<string, string | string[]>) {
   const form = new FormData();
   form.append("file", audio, fileName);
   form.append("model", "whisper-large-v3");
   form.append("language", "en");
-  for (const [name, value] of Object.entries(options)) form.append(name, value);
+  for (const [name, value] of Object.entries(options)) {
+    for (const one of [value].flat()) form.append(name, one);
+  }
   return fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
     method: "POST",
     headers: { Authorization: `Bearer ${key}` },
@@ -59,7 +61,7 @@ export async function POST(req: NextRequest) {
       }),
       whisper(key, audio, fileName, {
         response_format: "verbose_json",
-        "timestamp_granularities[]": "word",
+        "timestamp_granularities[]": ["word", "segment"],
         prompt: VERBATIM_PROMPT,
         temperature: "0",
       }).catch(() => null), // only used for fluency, the answer works without it
@@ -68,8 +70,11 @@ export async function POST(req: NextRequest) {
 
     const clean = await cleanRes.json();
     const verbatim = verbatimRes?.ok ? await verbatimRes.json().catch(() => null) : null;
+    // Whisper writes things like "Thank you." for silence, but it also says how sure it is
+    const segments: { no_speech_prob?: number }[] = Array.isArray(verbatim?.segments) ? verbatim.segments : [];
+    const silent = segments.length > 0 && segments.every((s) => (s.no_speech_prob ?? 0) > 0.6);
     return NextResponse.json({
-      transcript: typeof clean.text === "string" ? clean.text.trim() : "",
+      transcript: !silent && typeof clean.text === "string" ? clean.text.trim() : "",
       verbatim: typeof verbatim?.text === "string" ? verbatim.text.trim() : "",
       words: Array.isArray(verbatim?.words) ? verbatim.words : [],
     });

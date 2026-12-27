@@ -4,15 +4,16 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import CameraFeed from "@/components/CameraFeed";
 import MarkedAnswer from "@/components/MarkedAnswer";
 import PenScore from "@/components/PenScore";
-import Results from "@/components/Results";
+import Results, { OnCamera } from "@/components/Results";
 import SiteHeader from "@/components/SiteHeader";
 import { useRecorder, type RecorderStatus } from "@/hooks/use-recorder";
 import { MAX_ANSWER_SECONDS } from "@/lib/audio";
 import { BodyTally, type BodyMetrics, type BodyReport } from "@/lib/body";
 import { isFeedback, type AIFeedback } from "@/lib/feedback";
+import { KINDS, questionKind } from "@/lib/question-kind";
 import { DEFAULT_QUESTIONS, randomQuestion } from "@/lib/questions";
 import { totalScore } from "@/lib/score";
-import type { SpeechReport } from "@/lib/speech";
+import { countWords, MIN_ANSWER_WORDS, type SpeechReport } from "@/lib/speech";
 import { createClient } from "@/lib/supabase";
 
 interface Answer {
@@ -31,6 +32,7 @@ export default function InterviewPage() {
   const [feedbackError, setFeedbackError] = useState("");
   const [body, setBody] = useState<BodyReport | null>(null);
   const [cameraNote, setCameraNote] = useState("Starting your camera...");
+  const [cameraOff, setCameraOff] = useState(false);
   const tallyRef = useRef<BodyTally | null>(null); // only set while recording
   const headingRef = useRef<HTMLHeadingElement>(null);
 
@@ -49,7 +51,7 @@ export default function InterviewPage() {
     }).catch(() => { /* the built-in questions still work */ });
   }, []);
 
-  const handleMetrics = useCallback((m: BodyMetrics) => tallyRef.current?.add(m), []);
+  const handleMetrics = useCallback((m: BodyMetrics) => tallyRef.current?.add(m, performance.now()), []);
 
   function handleStatus(status: RecorderStatus) {
     if (status === "recording") tallyRef.current = new BodyTally();
@@ -79,7 +81,7 @@ export default function InterviewPage() {
     setAnswer({ transcript, speech });
     window.scrollTo({ top: 0 });
     headingRef.current?.focus({ preventScroll: true });
-    markAnswer(transcript);
+    if (countWords(transcript) >= MIN_ANSWER_WORDS) markAnswer(transcript);
   }
 
   const recorder = useRecorder({ question, onAnswer: handleAnswer, onStatusChange: handleStatus });
@@ -99,7 +101,10 @@ export default function InterviewPage() {
     setQuestion(randomQuestion(pool, question));
   }
 
+  const kind = KINDS[questionKind(question)];
+
   if (answer) {
+    const tooShort = countWords(answer.transcript) < MIN_ANSWER_WORDS;
     const score = feedback && totalScore(feedback, answer.speech?.fluency ?? null);
     return (
       <>
@@ -107,7 +112,7 @@ export default function InterviewPage() {
         <main className="mx-auto max-w-5xl px-5 pb-12 pt-6 sm:px-8 sm:pt-12">
           <div className="gap-x-16 lg:grid lg:grid-cols-[minmax(0,1fr)_18rem]">
             <div>
-              <div className={`flex items-start justify-between gap-5 ${feedback ? "marking" : ""}`}>
+              <div className="flex items-start justify-between gap-5">
                 <h1
                   ref={headingRef}
                   tabIndex={-1}
@@ -119,10 +124,16 @@ export default function InterviewPage() {
               </div>
 
               <div role="status">
-                {!feedback && !feedbackError && (
+                {!feedback && !feedbackError && !tooShort && (
                   <p className="mt-5 font-pen text-[1.85rem] leading-8 text-red">Marking your answer...</p>
                 )}
               </div>
+              {tooShort && (
+                <div className="mt-5 border-y border-ink py-4">
+                  <p className="font-semibold">Too short to mark, so there is no score.</p>
+                  <p className="mt-1">{kind.help}</p>
+                </div>
+              )}
               {feedbackError && (
                 <div role="alert" className="mt-5 border-y border-red py-4">
                   <p>{feedbackError} Your answer is still here.</p>
@@ -137,7 +148,7 @@ export default function InterviewPage() {
                   key={feedback ? "marked" : "plain"}
                   transcript={answer.transcript}
                   speech={feedback ? answer.speech : null}
-                  parts={feedback?.sentenceParts ?? null}
+                  structure={feedback}
                   notes={feedback?.improvements ?? []}
                   animate
                 />
@@ -145,8 +156,9 @@ export default function InterviewPage() {
             </div>
 
             <div className="mt-8 lg:mt-2">
-              {feedback && score && <Results feedback={feedback} score={score} speech={answer.speech} body={body} />}
-              {(feedback || feedbackError) && (
+              {feedback && score && <Results feedback={feedback} score={score} speech={answer.speech} />}
+              {feedback && body && <div className="mt-6"><OnCamera body={body} cameraOff={cameraOff} /></div>}
+              {(feedback || feedbackError || tooShort) && (
                 <div className="mt-8 flex flex-col items-stretch gap-1 sm:flex-row sm:items-center sm:gap-6 lg:flex-col lg:items-stretch lg:gap-1">
                   <button onClick={tryAgain} className="btn btn-ink">Answer it again</button>
                   <button onClick={nextQuestion} className="link justify-center">Next question</button>
@@ -168,30 +180,32 @@ export default function InterviewPage() {
     <div className="flex min-h-dvh flex-col">
       <SiteHeader />
       <main className="mx-auto w-full max-w-5xl flex-1 px-5 pb-8 pt-4 sm:px-8 sm:pt-12">
-        <div className="grid grid-cols-[minmax(0,1fr)_6.5rem] gap-x-5 sm:grid-cols-[minmax(0,1fr)_15rem] sm:gap-x-12 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-x-16">
-          <div className="pt-1 text-soft">
-            <p>Question {number}</p>
-            <p>{cameraNote}</p>
-          </div>
-          <CameraFeed
-            onMetrics={handleMetrics}
-            onNote={setCameraNote}
-            className="col-start-2 row-start-1 aspect-[4/5] self-start sm:row-span-2"
-          />
-          <div className="col-span-2 mt-7 sm:col-span-1 sm:col-start-1 sm:mt-4">
-            <h1 className="min-h-[2.6em] text-balance text-[1.95rem] font-semibold leading-[1.28] tracking-[-0.01em] sm:text-[2.6rem] sm:leading-[1.2]">
+        <div className="gap-x-16 sm:grid sm:grid-cols-[minmax(0,1fr)_17rem] sm:gap-x-12 lg:grid-cols-[minmax(0,1fr)_24rem]">
+          <div>
+            <p className="text-soft">Question {number}. {kind.name}</p>
+            <h1 className="mt-1 text-balance text-[1.6rem] font-semibold leading-[1.28] tracking-[-0.01em] sm:text-[2.6rem] sm:leading-[1.2]">
               {question}
             </h1>
+            {!recording && <p className="mt-2 max-w-xl text-soft sm:mt-4 sm:text-lg">{kind.help}</p>}
             {status === "idle" && (
-              <button onClick={nextQuestion} className="link mt-2">Give me another question</button>
-            )}
-            {(recording || words) && (
-              <p className="mt-7 border-t border-ink pt-5 text-xl leading-9 [overflow-wrap:anywhere]">
-                {words || (recorder.captions ? "Start talking." : "Start talking. Your words appear when you are done.")}
-                {recording && <span aria-hidden className="ml-1 inline-block h-6 w-0.5 bg-red align-[-5px]" />}
-              </p>
+              <button onClick={nextQuestion} className="link">Give me another question</button>
             )}
           </div>
+          <div className="relative mt-3 sm:col-start-2 sm:row-span-2 sm:row-start-1 sm:mt-1">
+            <CameraFeed
+              onMetrics={handleMetrics}
+              onNote={setCameraNote}
+              onOff={setCameraOff}
+              className="relative h-[42dvh] min-h-56 w-full sm:aspect-[4/5] sm:h-auto"
+            />
+            <p className="absolute inset-x-0 bottom-0 bg-ink px-3 py-2 text-white">{cameraNote}</p>
+          </div>
+          {(recording || words) && (
+            <p className="mt-4 text-xl leading-9 [overflow-wrap:anywhere] sm:mt-8 sm:border-t sm:border-ink sm:pt-5">
+              {words || (recorder.captions ? "Start talking." : "Start talking. Your words appear when you are done.")}
+              {recording && <span aria-hidden className="ml-1 inline-block h-6 w-0.5 bg-red align-[-5px]" />}
+            </p>
+          )}
         </div>
       </main>
 

@@ -47,10 +47,23 @@ Done before step 3, so the new screens of step 3 are built once. The old app is 
 - Colours in `app/globals.css`: white, ink `#1b2140`, red `#b5122b` for the pen and the main action only.
 - Type: Literata for everything, Nanum Pen Script only for what the pen writes. Both are bundled.
 - No cards, no shadows, no icons except the "camera off" one. Lines separate things.
-- Motion: only the pen, drawing marks one after the other. Off with reduced motion.
+- Motion: only the highlighter, one mark after the other. Off with reduced motion.
 - After "I'm done" the answer is marked straight away. The old Submit and Clear buttons are gone.
 - The AI labels numbered sentences with STAR parts (`sentenceParts`). `lib/sentences.ts` matches them to the
   word-for-word text, so the margin can never disagree with the structure score.
 
 ### Later
 - Tap a red mark to replay that moment (idea from the Watch it back direction)
+
+### After Raimi's first test on his phone
+- **33 points for silence.** Whisper wrote a few words for silence, the AI gave 5 for the content and 90 for grammar,
+  and the sum was 33. Now: silence is detected, under 15 words there is no score, and the total can be at most
+  10 points above "Answers the question".
+- **Not every question is a story.** Three kinds with their own parts, by fixed rules in `lib/question-kind.ts`.
+  The kind is shown before you answer.
+- **Every score shows /100.**
+- **Camera:** big on a phone, with the advice on the picture. The results always give a percentage or say why not.
+- **Posture** was wrong on phones, because the limits depended on the shape of the picture. They are now in shoulder
+  widths. Tested with the real MediaPipe models on a public NASA portrait: same result in phone and laptop shape.
+- **One highlighter** (Raimi's idea) instead of circles, strike-through and underlines. Yellow is how you said it,
+  red is what is missing or the main button. Handwriting only for the score and the notes.

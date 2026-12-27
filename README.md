@@ -18,24 +18,25 @@ InterviewIQ simulates a real job interview and gives you instant, AI-driven feed
 **GPT-OSS 120B** on Groq judges the content of every answer:
 - **Relevance**: how directly the answer addresses the question
 - **Grammar and clarity**
-- **STAR**: situation, task, action and result are written in the margin next to the sentence that covers them, for behavioral questions
+- **Structure**: story questions need situation, task, action and result (STAR), direct questions need a point, a reason and an example, and an introduction needs now, past and next. Each part is written in the margin next to the sentence that covers it
 - Strengths, improvements and one tip
 
-The overall score is a fixed sum in code (`lib/score.ts`), not a number from the AI.
+The overall score is a fixed sum in code (`lib/score.ts`), not a number from the AI. Answers under 15 words get no score.
 
 ### Transcription
 - **Live captions** from the Web Speech API, where the browser has it
 - **Final transcript** from Groq Whisper large-v3, plus a word-for-word reading with word times
 
 ### Fluency, marked in your answer
-- Fillers are circled, repeated words are crossed out and long pauses are written in (`lib/speech.ts`)
+- Fillers, repeated words and long pauses are highlighted where they happened (`lib/speech.ts`)
 - "Like" or "you know" only count when they stand apart from the sentence
 - Pace in words per minute
 
 ### Eye Contact and Posture
 - **MediaPipe** Face and Pose Landmarker run in the browser. Video is never uploaded
 - Checked about ten times a second while recording, and shown as the share of the whole answer
-- Eye contact uses the direction of the head, the irises and the eyelids, compared with the person's own normal
+- Eye contact uses the direction of the head, the irises and the eyelids
+- Eyelids and shoulders are compared with the person's own normal, and measured in shoulder widths, so a phone and a laptop agree
 - Shown separately from the score, because it is a rough check
 
 ### Custom Questions

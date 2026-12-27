@@ -1,12 +1,11 @@
-export const STAR_KEYS = ["situation", "task", "action", "result"] as const;
-export type StarKey = (typeof STAR_KEYS)[number];
+import { partKeys, type PartKey, type QuestionKind } from "./question-kind";
 
 export interface AIFeedback {
-  isBehavioral: boolean;
+  kind: QuestionKind;
   relevanceScore: number;
   grammarScore: number;
-  /** For every sentence, the STAR parts it covers. null when STAR does not fit the question. */
-  sentenceParts: StarKey[][] | null;
+  /** For every sentence, the parts of a full answer that it covers */
+  sentenceParts: PartKey[][];
   strengths: string[];
   improvements: string[];
   tip: string;
@@ -30,7 +29,7 @@ function lines(value: unknown): string[] {
  * Checks what the AI sent back. Returns null when a needed score is missing,
  * so the page never shows half a result.
  */
-export function parseFeedback(raw: unknown, sentenceCount: number): AIFeedback | null {
+export function parseFeedback(raw: unknown, kind: QuestionKind, sentenceCount: number): AIFeedback | null {
   let data = raw;
   if (typeof raw === "string") {
     try {
@@ -46,19 +45,15 @@ export function parseFeedback(raw: unknown, sentenceCount: number): AIFeedback |
   const grammarScore = score(d.grammarScore);
   if (relevanceScore === null || grammarScore === null) return null;
 
-  const isBehavioral = d.isBehavioral === true;
-  let sentenceParts: StarKey[][] | null = null;
-  if (isBehavioral) {
-    if (!d.sentenceParts || typeof d.sentenceParts !== "object") return null;
-    const labels = d.sentenceParts as Record<string, unknown>; // {"1": ["situation"], "2": []}
-    sentenceParts = Array.from({ length: sentenceCount }, (_, i) => {
-      const found = labels[String(i + 1)];
-      return STAR_KEYS.filter((key) => Array.isArray(found) && found.includes(key));
-    });
-  }
+  if (!d.sentenceParts || typeof d.sentenceParts !== "object") return null;
+  const labels = d.sentenceParts as Record<string, unknown>; // {"1": ["situation"], "2": []}
+  const sentenceParts = Array.from({ length: sentenceCount }, (_, i) => {
+    const found = labels[String(i + 1)];
+    return partKeys(kind).filter((key) => Array.isArray(found) && found.includes(key));
+  });
 
   return {
-    isBehavioral,
+    kind,
     relevanceScore,
     grammarScore,
     sentenceParts,
@@ -68,13 +63,13 @@ export function parseFeedback(raw: unknown, sentenceCount: number): AIFeedback |
   };
 }
 
-/** The STAR parts that no sentence covers */
-export function missingParts(sentenceParts: StarKey[][] | null): StarKey[] {
-  return sentenceParts ? STAR_KEYS.filter((key) => !sentenceParts.some((s) => s.includes(key))) : [];
+/** The parts of a full answer that no sentence covers */
+export function missingParts({ kind, sentenceParts }: Pick<AIFeedback, "kind" | "sentenceParts">): PartKey[] {
+  return partKeys(kind).filter((key) => !sentenceParts.some((parts) => parts.includes(key)));
 }
 
 /** Our own server already checked the content. This only tells a result from something else. */
 export function isFeedback(data: unknown): data is AIFeedback {
   const d = data as AIFeedback | null;
-  return typeof d?.relevanceScore === "number" && Array.isArray(d.improvements) && d.sentenceParts !== undefined;
+  return typeof d?.relevanceScore === "number" && Array.isArray(d.improvements) && Array.isArray(d.sentenceParts);
 }

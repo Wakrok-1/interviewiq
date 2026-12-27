@@ -9,7 +9,7 @@
   --color-mist: #e4e8ee;
   --color-red: #b5122b;
   --color-red-dark: #8f0c20;
-  --color-red-faint: #e3a9b2;
+  --color-marker: #ffe066;
 
   --font-sans: var(--font-literata), Georgia, serif;
   --font-pen: var(--font-pen-script), "Bradley Hand", cursive;
@@ -28,7 +28,7 @@
   }
 
   ::selection {
-    background: var(--color-red-faint);
+    background: var(--color-marker);
   }
 
   :focus-visible {
@@ -97,32 +97,25 @@
   }
 }
 
-/* The pen. Marks are drawn from left to right, one after the other. */
-.pen-strike {
-  background: linear-gradient(var(--color-red), var(--color-red)) 0 58% / 100% 2.5px no-repeat;
+/* One highlighter for everything about how you spoke */
+.mark {
+  background: linear-gradient(var(--color-marker), var(--color-marker)) 0 / 100% 100% no-repeat;
+  color: inherit;
+  padding: 0.1em 0.25em;
+  border-radius: 2px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
 }
-.marking .pen-strike {
-  animation: pen-strike 200ms ease-out var(--pen, 0ms) backwards;
+.marking .mark {
+  animation: highlight 220ms ease-out var(--pen, 0ms) backwards;
 }
-.marking .pen-draw {
-  animation: pen-draw 260ms ease-out var(--pen, 0ms) backwards;
-}
-@keyframes pen-strike {
+@keyframes highlight {
   from {
-    background-size: 0 2.5px;
-  }
-}
-@keyframes pen-draw {
-  from {
-    clip-path: inset(-10% 100% -10% -10%);
-  }
-  to {
-    clip-path: inset(-10%);
+    background-size: 0 100%;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .marking .pen-strike,
-  .marking .pen-draw {
+  .marking .mark {
     animation: none;
   }
 }

@@ -14,6 +14,17 @@ const sections = [
     ],
   },
   {
+    title: "Three kinds of questions",
+    tech: "Fixed rules on the words of the question",
+    description:
+      "Not every question asks for a story, so each kind has its own idea of a full answer. You see the kind before you answer.",
+    details: [
+      'Story question, such as "Tell me about a time...": situation, task, action, result. This is often called STAR',
+      'Direct question, such as "What motivates you?": point, reason, example',
+      'Introduction, "Tell me about yourself": now, past, next',
+    ],
+  },
+  {
     title: "Feedback on what you said",
     tech: "GPT-OSS 120B on Groq",
     description:
@@ -21,14 +32,14 @@ const sections = [
     details: [
       "Answers the question: 0 to 100",
       "Grammar and clarity: 0 to 100",
-      "Structure, for questions about past experience: 25 points each for situation, task, action and result, often called STAR. Each part is written next to the sentence where it was found",
+      "Structure: how many parts of a full answer you covered. Each part is written next to the sentence where it was found",
     ],
   },
   {
     title: "Fluency",
     tech: "Measured from the time of every word",
     description:
-      "Fluency is counted, not guessed by the AI. Fillers are circled, repeated words are crossed out, and long silences are written in with their length.",
+      "Fluency is counted, not guessed by the AI. Fillers, repeated words and long silences are highlighted in yellow, right where they happened.",
     details: [
       'Sounds such as "um" and "uh" always count as fillers',
       'Words such as "like" and "you know" only count when they stand apart, as in "it was, like, hard"',
@@ -44,7 +55,7 @@ const sections = [
     description:
       "While you record, the camera picture is checked about ten times a second. The result is the share of your whole answer, not the last moment.",
     details: [
-      "Your head must face the camera and your irises must be near the middle of your eyes",
+      "Your head must face the camera, not turned away or dropped, and your irises must be near the middle of your eyes",
       "Lowered eyelids count as looking down. They are compared with your own normal, because eye shapes differ",
       "If your face is out of view for more than half of the answer, nothing is reported",
     ],
@@ -53,8 +64,8 @@ const sections = [
     title: "Posture",
     tech: "MediaPipe Pose Landmarker, in your browser",
     description:
-      "Good posture here means level, relaxed shoulders and a raised head. If your shoulders are not in the picture, only your head is used.",
-    details: ["The result is the share of your whole answer", "It is a rough check, so sit where your shoulders are visible"],
+      "Sitting straight here means your shoulders are about level, and your head has not sunk towards them compared with how you usually sit.",
+    details: ["The result is the share of your whole answer", "It is a rough check, and it needs your shoulders in the picture"],
   },
   {
     title: "The overall score",
@@ -62,8 +73,9 @@ const sections = [
     description:
       "The app adds up the parts you see, always in the same way. Looking at the camera and posture are shown separately and do not change the score.",
     details: [
-      "Questions about past experience: structure 40%, answers the question 30%, grammar 15%, fluency 15%",
-      "Other questions: answers the question 50%, grammar 25%, fluency 25%",
+      "Structure 40%, answers the question 30%, grammar 15%, fluency 15%",
+      "The total can be at most 10 points above \"Answers the question\". Good grammar cannot rescue an answer to another question",
+      "Under 15 words there is nothing to mark, so there is no score",
       "If fluency could not be measured, the other parts share its weight",
     ],
   },

@@ -2,7 +2,7 @@ import Link from "next/link";
 import MarkedAnswer from "@/components/MarkedAnswer";
 import PenScore from "@/components/PenScore";
 import SiteHeader from "@/components/SiteHeader";
-import type { StarKey } from "@/lib/feedback";
+import type { PartKey } from "@/lib/question-kind";
 import type { SpeechReport, Token } from "@/lib/speech";
 
 const words = (text: string, extra: Partial<Token> = {}): Token[] =>
@@ -11,7 +11,7 @@ const words = (text: string, extra: Partial<Token> = {}): Token[] =>
 const EXAMPLE = {
   transcript:
     "In my last project the reports were late every week. I was asked to fix it. So I talked to the team first. Then I built a small tool that checks the data every night.",
-  parts: [["situation"], ["task"], ["action"], ["action"]] satisfies StarKey[][] as StarKey[][],
+  parts: [["situation"], ["task"], ["action"], ["action"]] as PartKey[][],
   tokens: [
     ...words("In my last project"),
     ...words("the", { mark: "repeat" }),
@@ -57,7 +57,7 @@ export default function Home() {
             <MarkedAnswer
               transcript={EXAMPLE.transcript}
               speech={speech}
-              parts={EXAMPLE.parts}
+              structure={{ kind: "story", sentenceParts: EXAMPLE.parts }}
               notes={["And then? You stopped before the best part. How much time did it save?"]}
             />
           </div>

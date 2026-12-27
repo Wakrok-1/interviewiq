@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { BodyTally, eyeOpenness, hintFor, looksAtCamera, median, readPosture, type Point } from "@/lib/body";
-import type { AIFeedback, StarKey } from "@/lib/feedback";
+import { BodyTally, eyeOpenness, hintFor, looksAtCamera, median, readPosture, readShoulders, type Point } from "@/lib/body";
+import type { AIFeedback } from "@/lib/feedback";
+import { questionKind, type PartKey } from "@/lib/question-kind";
+import { DEFAULT_QUESTIONS } from "@/lib/questions";
 import { totalScore } from "@/lib/score";
 import { marginRows, splitSentences } from "@/lib/sentences";
 import { analyseSpeech } from "@/lib/speech";
@@ -74,21 +76,37 @@ describe("fluency", () => {
 });
 
 describe("overall score", () => {
-  const base: AIFeedback = { isBehavioral: false, relevanceScore: 80, grammarScore: 60, sentenceParts: null, strengths: [], improvements: [], tip: "" };
-  const star = { ...base, isBehavioral: true, sentenceParts: [["situation"], ["task", "action"]] as StarKey[][] };
-  it("adds up what is shown", () => {
-    expect(totalScore(base, 100).overall).toBe(80); // 80*50% + 60*25% + 100*25%
-    expect(totalScore(star, 100).overall).toBe(78); // 75*40% + 80*30% + 60*15% + 100*15%
-  });
-  it("leaves fluency out when it was not measured", () => {
-    const r = totalScore(base, null);
-    expect(r.overall).toBe(73);
-    expect(r.parts.map((p) => p.weight)).toEqual([67, 33]);
+  const story: AIFeedback = { kind: "story", relevanceScore: 80, grammarScore: 60, sentenceParts: [["situation"], ["task", "action"]], strengths: [], improvements: [], tip: "" };
+  it("adds up what is shown", () => expect(totalScore(story, 100)).toMatchObject({ overall: 78, held: false })); // 75*40% + 80*30% + 60*15% + 100*15%
+  it("counts the parts that fit the question", () =>
+    expect(totalScore({ ...story, kind: "direct", sentenceParts: [["point"], []] }, null).parts[0]).toMatchObject({ label: "Structure, 1 of 3 parts", score: 33 }));
+  it("leaves fluency out when it was not measured", () => expect(totalScore(story, null).overall).toBe(74));
+  it("does not let good grammar rescue an answer to another question", () => {
+    expect(totalScore({ ...story, relevanceScore: 5, grammarScore: 90, sentenceParts: [[]] }, 100)).toMatchObject({ overall: 15, held: true });
+    expect(totalScore({ ...story, relevanceScore: 0, grammarScore: 100 }, 100).overall).toBe(10);
   });
 });
 
+describe("kinds of questions", () => {
+  it("sorts the built-in questions", () => {
+    const of = (kind: string) => DEFAULT_QUESTIONS.filter((q) => questionKind(q) === kind);
+    expect(of("intro")).toEqual(["Tell me about yourself."]);
+    expect(of("story")).toEqual([
+      "Describe a challenge you faced at work and how you overcame it.",
+      "Tell me about a time you worked in a team.",
+      "Describe a situation where you showed leadership.",
+      "Tell me about a project you are proud of.",
+      "Describe a time you failed and what you learned from it.",
+    ]);
+  });
+  it.each([
+    ["Give me an example of a hard decision", "story"], ["Have you ever missed a deadline?", "story"],
+    ["What is your biggest achievement?", "direct"], ["Describe your ideal job", "direct"], ["Walk me through your CV", "intro"],
+  ])("%s: %s", (q, kind) => expect(questionKind(q)).toBe(kind));
+});
+
 describe("labels in the margin", () => {
-  const rows = (line: string, clean: string, parts: StarKey[][]) =>
+  const rows = (line: string, clean: string, parts: PartKey[][]) =>
     marginRows(say(line).tokens, clean, parts).map((r) => [r.labels.join(), r.tokens.map((t) => t.text).join(" ")]);
   it("splits sentences, but not numbers and names", () =>
     expect(splitSentences("We used Node.js 3.5 daily. It worked! Really")).toEqual(["We used Node.js 3.5 daily.", "It worked!", "Really"]));
@@ -114,9 +132,9 @@ describe("labels in the margin", () => {
 });
 
 describe("body language", () => {
-  function face({ nose = 0.5, iris = 0.5, open = 0.03 } = {}): Point[] {
+  function face({ nose = 0.5, iris = 0.5, open = 0.03, drop = 0.53 } = {}): Point[] {
     const f: Point[] = Array.from({ length: 478 }, () => ({ x: 0.5, y: 0.5 }));
-    f[234] = { x: 0.3, y: 0.5 }; f[454] = { x: 0.7, y: 0.5 }; f[1] = { x: 0.3 + 0.4 * nose, y: 0.55 };
+    f[234] = { x: 0.3, y: 0.5 }; f[454] = { x: 0.7, y: 0.5 }; f[1] = { x: 0.3 + 0.4 * nose, y: drop }; f[152] = { x: 0.5, y: 0.75 };
     f[33] = { x: 0.36, y: 0.4 }; f[133] = { x: 0.46, y: 0.4 }; f[362] = { x: 0.54, y: 0.4 }; f[263] = { x: 0.64, y: 0.4 };
     f[468] = { x: 0.36 + 0.1 * iris, y: 0.4 }; f[473] = { x: 0.54 + 0.1 * iris, y: 0.4 };
     for (const [up, low] of [[159, 145], [386, 374]]) { f[up] = { x: 0.5, y: 0.4 - open / 2 }; f[low] = { x: 0.5, y: 0.4 + open / 2 }; }
@@ -127,6 +145,7 @@ describe("body language", () => {
     expect(looks(face())).toBe(true);
     expect(looks(face({ nose: 0.85 }))).toBe(false);
     expect(looks(face({ iris: 0.9 }))).toBe(false);
+    expect(looks(face({ drop: 0.65 }))).toBe(false);
     expect(looks(face({ open: 0.01 }))).toBe(false);
   });
   it("compares narrow eyes with their own normal", () => {
@@ -134,7 +153,28 @@ describe("body language", () => {
     expect(looks(narrow, eyeOpenness(narrow, 4 / 3))).toBe(true);
     expect(median([3, 1, 2])).toBe(2);
   });
-  it("knows when it sees nothing", () => expect(readPosture(undefined, undefined)).toBeNull());
+  // The same person, measured with the real model in a phone, a close phone and a laptop picture
+  const person = (leftY: number, rightY: number, width: number, ears: number): Point[] => {
+    const p: Point[] = Array.from({ length: 33 }, () => ({ x: 0.5, y: ears }));
+    p[11] = { x: 0.5 + width / 2, y: leftY, visibility: 1 }; p[12] = { x: 0.5 - width / 2, y: rightY, visibility: 1 };
+    return p;
+  };
+  it("gives the same posture for the same person on a phone and a laptop", () => {
+    const phone = readShoulders(person(0.56, 0.45, 0.49, 0.275), 3 / 4)!;
+    const laptop = readShoulders(person(0.64, 0.56, 0.35, 0.31), 4 / 3)!;
+    expect(Math.abs(phone.neck - laptop.neck)).toBeLessThan(0.05);
+    expect([phone, laptop].map((s) => readPosture(s, s.neck))).toEqual(["good", "good"]);
+  });
+  it("notices sinking down and one low shoulder", () => {
+    expect(readPosture({ slope: 0.1, neck: 0.45 }, 0.6)).toBe("poor");
+    expect(readPosture({ slope: 0.45, neck: 0.6 }, 0.6)).toBe("poor");
+    expect(readPosture({ slope: 0.1, neck: 0.4 }, 0.4)).toBe("good");
+  });
+  it("does not guess when the shoulders are out of the picture", () => {
+    expect(readShoulders(undefined, 1)).toBeNull();
+    expect(readShoulders(person(1.1, 0.9, 0.9, 0.5), 1)).toBeNull();
+    expect(readPosture(null, 0.6)).toBeNull();
+  });
   it("gives one calm piece of advice", () => {
     const many = (m: object) => Array(15).fill({ eyeContact: true, posture: "good", ...m });
     expect(hintFor(many({}))).toMatch("Good");
@@ -143,15 +183,19 @@ describe("body language", () => {
     expect(hintFor(many({ eyeContact: null }))).toBe("Move your face into the picture");
     expect(hintFor(many({ posture: "poor" }))).toBe("Sit up straight");
   });
-  it("reports the whole answer, not the last moment", () => {
+  const during = (checks: { every: number; count: number }, at: (i: number) => { eyeContact: boolean | null; posture: "good" | "poor" | null }) => {
     const t = new BodyTally();
-    for (let i = 0; i < 100; i++) t.add({ eyeContact: i < 80, posture: i % 2 ? "good" : "poor" });
-    expect(t.report()).toEqual({ eyeContact: 80, posture: 50 });
+    for (let i = 0; i <= checks.count; i++) t.add(at(i), i * checks.every);
+    return t.report();
+  };
+  it("reports the whole answer, also on a slow phone", () => {
+    const at = (n: number) => (i: number) => ({ eyeContact: i <= n * 0.8, posture: "good" as const });
+    expect(during({ every: 100, count: 100 }, at(100))).toEqual({ eyeContact: 80, posture: 100 });
+    expect(during({ every: 700, count: 10 }, at(10))).toEqual({ eyeContact: 80, posture: 100 });
   });
-  it("says nothing when it saw too little", () => {
-    const t = new BodyTally();
-    expect(t.report()).toEqual({ eyeContact: null, posture: null });
-    for (let i = 0; i < 100; i++) t.add({ eyeContact: i < 40 ? true : null, posture: "good" });
-    expect(t.report()).toEqual({ eyeContact: null, posture: 100 });
+  it("says why there is no number", () => {
+    expect(new BodyTally().report().eyeContact).toBe("not ready");
+    expect(during({ every: 100, count: 10 }, () => ({ eyeContact: true, posture: "good" })).eyeContact).toBe("too short");
+    expect(during({ every: 100, count: 50 }, () => ({ eyeContact: true, posture: null }))).toEqual({ eyeContact: 100, posture: "not in view" });
   });
 });
