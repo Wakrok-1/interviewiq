@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Mic, Square } from "lucide-react";
+import { MAX_ANSWER_SECONDS } from "@/lib/audio";
 
 export interface StutterData {
   stutterCount: number;   // from Web Speech vs Whisper diff
@@ -18,20 +19,36 @@ interface WhisperWord {
   end: number;
 }
 
+/** "failed" means the recording exists but could not be sent yet. */
+export type RecorderStatus = "idle" | "starting" | "recording" | "transcribing" | "failed";
+
 interface Props {
+  onStart: () => void;
   onTranscript: (text: string) => void;
   onFinalTranscript: (text: string) => void;
-  onRecordingChange: (recording: boolean) => void;
+  onStatusChange: (status: RecorderStatus) => void;
   onStutterData: (data: StutterData) => void;
+  hasAnswer: boolean;
   question?: string;
+}
+
+// The parts of the browser's speech recognition that are used here
+interface SpeechRecognitionLike {
+  continuous: boolean;
+  interimResults: boolean;
+  lang: string;
+  onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void;
+  onerror: (e: { error: string }) => void;
+  onend: () => void;
+  start(): void;
+  stop(): void;
+  abort(): void;
 }
 
 declare global {
   interface Window {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    SpeechRecognition: any;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    webkitSpeechRecognition: any;
+    SpeechRecognition?: new () => SpeechRecognitionLike;
+    webkitSpeechRecognition?: new () => SpeechRecognitionLike;
   }
 }
 
@@ -123,210 +140,245 @@ function buildStutterData(
   };
 }
 
+function clock(total: number) {
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+}
+
+function microphoneMessage(error: unknown): string {
+  const name = error instanceof Error ? error.name : "";
+  if (name === "NotAllowedError") {
+    return "The microphone is blocked. Allow it in your browser settings, then try again.";
+  }
+  if (name === "NotFoundError") return "No microphone was found. Connect one, then try again.";
+  if (name === "NotReadableError") return "Another app is using the microphone. Close it, then try again.";
+  return "This browser cannot record sound. Try the newest Chrome, Safari, Edge or Firefox.";
+}
+
 export default function SpeechRecorder({
+  onStart,
   onTranscript,
   onFinalTranscript,
-  onRecordingChange,
+  onStatusChange,
   onStutterData,
+  hasAnswer,
   question,
 }: Props) {
-  const [recording, setRecording] = useState(false);
+  const [status, setStatus] = useState<RecorderStatus>("idle");
+  const [captions, setCaptions] = useState(true);
   const [interim, setInterim] = useState("");
-  const [supported, setSupported] = useState(true);
+  const [seconds, setSeconds] = useState(0);
   const [errorMsg, setErrorMsg] = useState("");
-  const [status, setStatus] = useState<"idle" | "listening" | "transcribing">("idle");
 
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const recordingRef = useRef(false);
-  const onTranscriptRef = useRef(onTranscript);
-  const onFinalTranscriptRef = useRef(onFinalTranscript);
-  const onRecordingChangeRef = useRef(onRecordingChange);
-  const onStutterDataRef = useRef(onStutterData);
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const SRRef = useRef<any>(null);
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-  const audioChunksRef = useRef<Blob[]>([]);
-  const rawChunksRef = useRef<string[]>([]); // raw Web Speech chunks for diff
+  const audioRef = useRef<Blob | null>(null); // kept so a failed upload can be sent again
+  const rawChunksRef = useRef<string[]>([]);
+  const requestRef = useRef<AbortController | null>(null);
+  const aliveRef = useRef(true);
 
-  useEffect(() => { onTranscriptRef.current = onTranscript; }, [onTranscript]);
-  useEffect(() => { onFinalTranscriptRef.current = onFinalTranscript; }, [onFinalTranscript]);
-  useEffect(() => { onRecordingChangeRef.current = onRecordingChange; }, [onRecordingChange]);
-  useEffect(() => { onStutterDataRef.current = onStutterData; }, [onStutterData]);
+  function changeStatus(next: RecorderStatus) {
+    setStatus(next);
+    onStatusChange(next);
+  }
 
+  // Leaving the page must switch the microphone off
   useEffect(() => {
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) { setSupported(false); return; }
-    SRRef.current = SR;
+    aliveRef.current = true;
+    return () => {
+      aliveRef.current = false;
+      recordingRef.current = false;
+      recognitionRef.current?.abort();
+      requestRef.current?.abort();
+      const recorder = recorderRef.current;
+      if (recorder) {
+        recorder.onstop = null;
+        if (recorder.state !== "inactive") recorder.stop();
+        recorder.stream.getTracks().forEach((t) => t.stop());
+      }
+    };
   }, []);
 
-  function createAndStart() {
-    const SR = SRRef.current;
-    if (!SR) return;
+  // Clock, which also stops the recording at the longest allowed answer
+  useEffect(() => {
+    if (status !== "recording") return;
+    const startedAt = Date.now();
+    const timer = setInterval(() => {
+      const passed = Math.floor((Date.now() - startedAt) / 1000);
+      setSeconds(passed);
+      if (passed >= MAX_ANSWER_SECONDS && recorderRef.current?.state === "recording") {
+        recorderRef.current.stop();
+      }
+    }, 500);
+    return () => clearInterval(timer);
+  }, [status]);
 
-    const rec = new SR();
+  // Live captions are a bonus. Firefox has none, and recording works without them.
+  function startCaptions() {
+    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    setCaptions(!!Recognition);
+    if (!Recognition) return;
+
+    const rec = new Recognition();
     rec.continuous = false;
     rec.interimResults = true;
     rec.lang = "en-US";
-    rec.maxAlternatives = 1;
-
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    rec.onresult = (e: any) => {
+    rec.onresult = (e) => {
       let finalText = "";
       let interimText = "";
       for (let i = 0; i < e.results.length; i++) {
-        const t = e.results[i][0].transcript;
-        if (e.results[i].isFinal) finalText += t;
-        else interimText += t;
+        const text = e.results[i][0].transcript;
+        if (e.results[i].isFinal) finalText += text;
+        else interimText += text;
       }
       if (finalText) {
-        rawChunksRef.current.push(finalText); // save raw for diff
-        onTranscriptRef.current(finalText);
+        rawChunksRef.current.push(finalText);
+        onTranscript(finalText);
         setInterim("");
       } else {
         setInterim(interimText);
       }
     };
-
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    rec.onerror = (e: any) => {
-      if (e.error === "no-speech" || e.error === "aborted") return;
+    let blocked = false;
+    rec.onerror = (e) => {
       if (e.error === "not-allowed" || e.error === "service-not-allowed") {
-        setErrorMsg("Microphone permission denied.");
-        recordingRef.current = false;
-        setRecording(false);
-        onRecordingChangeRef.current(false);
+        blocked = true;
+        setCaptions(false);
       }
     };
-
     rec.onend = () => {
+      if (!aliveRef.current) return;
       setInterim("");
-      if (recordingRef.current) {
-        setTimeout(() => { if (recordingRef.current) createAndStart(); }, 100);
+      if (recordingRef.current && !blocked) {
+        setTimeout(() => { if (recordingRef.current) startCaptions(); }, 100);
       }
     };
-
-    try { rec.start(); } catch { /* ignore */ }
+    recognitionRef.current = rec;
+    try { rec.start(); } catch { setCaptions(false); }
   }
 
-  async function startAudioRecording() {
+  async function start() {
+    setErrorMsg("");
+    changeStatus("starting");
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const mediaRecorder = new MediaRecorder(stream);
-      audioChunksRef.current = [];
-      mediaRecorder.ondataavailable = (e) => {
-        if (e.data.size > 0) audioChunksRef.current.push(e.data);
+      if (!aliveRef.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      const recorder = new MediaRecorder(stream, { audioBitsPerSecond: 64_000 });
+      const chunks: Blob[] = [];
+      recorder.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
+      recorder.onstop = () => {
+        recordingRef.current = false;
+        recognitionRef.current?.stop();
+        stream.getTracks().forEach((t) => t.stop());
+        setInterim("");
+        audioRef.current = new Blob(chunks, { type: recorder.mimeType || chunks[0]?.type || "audio/webm" });
+        transcribe();
       };
-      mediaRecorderRef.current = mediaRecorder;
-      mediaRecorder.start();
-    } catch { /* fall back to Web Speech only */ }
-  }
-
-  async function stopAudioAndTranscribe() {
-    const mediaRecorder = mediaRecorderRef.current;
-    if (!mediaRecorder || mediaRecorder.state === "inactive") return;
-
-    return new Promise<void>((resolve) => {
-      mediaRecorder.onstop = async () => {
-        mediaRecorder.stream.getTracks().forEach((t) => t.stop());
-        const blob = new Blob(audioChunksRef.current, { type: "audio/webm" });
-        setStatus("transcribing");
-        try {
-          const form = new FormData();
-          form.append("audio", blob, "recording.webm");
-          if (question) form.append("question", question);
-          const res = await fetch("/api/transcribe", { method: "POST", body: form });
-          const data = await res.json();
-
-          if (data.transcript) onFinalTranscriptRef.current(data.transcript);
-
-          // Combine both stutter detection methods
-          const rawText = rawChunksRef.current.join(" ");
-          const words: WhisperWord[] = data.words ?? [];
-          const totalWords = data.transcript?.split(/\s+/).filter(Boolean).length ?? 1;
-
-          const diffResult = rawText.trim()
-            ? diffStutters(rawText, data.transcript ?? "")
-            : { count: 0, examples: [] };
-
-          const pauseResult = words.length > 0
-            ? detectPauses(words)
-            : { pauseCount: 0, blockCount: 0, examples: [] };
-
-          onStutterDataRef.current(buildStutterData(diffResult, pauseResult, totalWords));
-        } catch { /* silent fail */ } finally {
-          setStatus("idle");
-          resolve();
-        }
-      };
-      mediaRecorder.stop();
-    });
-  }
-
-  async function toggleRecording() {
-    if (!SRRef.current) return;
-
-    if (recordingRef.current) {
-      recordingRef.current = false;
-      setRecording(false);
-      setInterim("");
-      onRecordingChangeRef.current(false);
-      await stopAudioAndTranscribe();
-    } else {
-      setErrorMsg("");
+      recorderRef.current = recorder;
       rawChunksRef.current = [];
+      setSeconds(0);
+      onStart();
+      recorder.start();
       recordingRef.current = true;
-      setRecording(true);
-      setStatus("listening");
-      onRecordingChangeRef.current(true);
-      await startAudioRecording();
-      createAndStart();
+      changeStatus("recording");
+      startCaptions();
+    } catch (error) {
+      if (!aliveRef.current) return;
+      changeStatus("idle");
+      setErrorMsg(microphoneMessage(error));
     }
   }
 
-  if (!supported) {
-    return (
-      <div className="text-red-400 text-sm text-center py-4">
-        Speech recognition not supported — use Chrome or Edge.
-      </div>
-    );
+  async function transcribe() {
+    const audio = audioRef.current;
+    if (!audio) return;
+    setErrorMsg("");
+    changeStatus("transcribing");
+    const request = new AbortController();
+    requestRef.current = request;
+    try {
+      const form = new FormData();
+      form.append("audio", audio, "answer");
+      if (question) form.append("question", question);
+      const res = await fetch("/api/transcribe", { method: "POST", body: form, signal: request.signal });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || typeof data?.transcript !== "string") {
+        throw new Error(data?.error ?? "Your answer could not be written down.");
+      }
+      audioRef.current = null;
+      changeStatus("idle");
+      if (!data.transcript) {
+        setErrorMsg("No speech was heard. Check your microphone and record again.");
+        return;
+      }
+      onFinalTranscript(data.transcript);
+
+      const words: WhisperWord[] = data.words ?? [];
+      const rawText = rawChunksRef.current.join(" ");
+      onStutterData(buildStutterData(
+        rawText.trim() ? diffStutters(rawText, data.transcript) : { count: 0, examples: [] },
+        detectPauses(words),
+        data.transcript.split(/\s+/).filter(Boolean).length
+      ));
+    } catch (error) {
+      if (request.signal.aborted) return;
+      changeStatus("failed");
+      setErrorMsg(
+        error instanceof TypeError
+          ? "No connection. Your recording is still here."
+          : `${(error as Error).message} Your recording is still here.`
+      );
+    }
   }
+
+  const recording = status === "recording";
+  const busy = status === "starting" || status === "transcribing";
 
   return (
     <div className="flex flex-col items-center gap-3">
       <button
-        onClick={toggleRecording}
-        disabled={status === "transcribing"}
-        className={`flex items-center gap-2 px-6 py-3 rounded-full font-semibold text-sm transition-all disabled:opacity-60 ${
-          recording
-            ? "bg-red-500 hover:bg-red-600 text-white"
-            : "bg-blue-500 hover:bg-blue-600 text-white"
+        onClick={() => (recording ? recorderRef.current?.stop() : start())}
+        disabled={busy}
+        className={`flex items-center gap-2 px-6 py-3 rounded-full font-semibold text-sm transition-colors disabled:opacity-60 text-white ${
+          recording ? "bg-red-700 hover:bg-red-800" : "bg-blue-600 hover:bg-blue-700"
         }`}
       >
-        {recording ? (
-          <>
-            <Square size={16} />
-            Stop Recording
-            <span className="inline-block w-2 h-2 rounded-full bg-white animate-pulse ml-1" />
-          </>
-        ) : (
-          <>
-            <Mic size={16} />
-            {status === "transcribing" ? "Transcribing..." : "Start Recording"}
-          </>
-        )}
+        {recording ? <Square size={16} aria-hidden /> : <Mic size={16} aria-hidden />}
+        {recording
+          ? "Stop recording"
+          : status === "transcribing"
+            ? "Writing down your answer..."
+            : status === "starting"
+              ? "Starting microphone..."
+              : hasAnswer
+                ? "Record again"
+                : "Start recording"}
       </button>
 
-      {status === "transcribing" && (
-        <p className="text-xs text-blue-400 font-mono animate-pulse">
-          Whisper is transcribing your answer...
+      {recording && (
+        <p className="text-sm text-gray-300 tabular-nums">
+          {clock(seconds)} of {clock(MAX_ANSWER_SECONDS)}
+          {!captions && ". Your words appear when you stop."}
         </p>
       )}
 
-      {errorMsg && <p className="text-red-400 text-xs text-center max-w-sm">{errorMsg}</p>}
+      <div role="alert" className="text-center">
+        {errorMsg && <p className="text-red-300 text-sm max-w-sm">{errorMsg}</p>}
+      </div>
+      {status === "failed" && (
+        <button
+          onClick={transcribe}
+          className="px-5 py-2.5 rounded-lg text-sm font-semibold border border-gray-600 hover:border-gray-400 transition-colors"
+        >
+          Send the recording again
+        </button>
+      )}
 
       {interim && (
-        <p className="text-gray-400 text-sm italic text-center max-w-md">
-          &ldquo;{interim}&rdquo;
-        </p>
+        <p className="text-gray-300 text-sm italic text-center max-w-md">&ldquo;{interim}&rdquo;</p>
       )}
     </div>
   );

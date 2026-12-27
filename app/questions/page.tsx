@@ -16,6 +16,17 @@ export default function QuestionsPage() {
   const supabase = createClient();
   const router = useRouter();
 
+  async function loadQuestions() {
+    setLoading(true);
+    const { data, error: err } = await supabase
+      .from("custom_questions")
+      .select("id, question")
+      .order("created_at", { ascending: true });
+    if (err) setError("Your questions did not load. Refresh the page to try again.");
+    else setQuestions(data);
+    setLoading(false);
+  }
+
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => {
       setUser(data.user);
@@ -33,16 +44,6 @@ export default function QuestionsPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function loadQuestions() {
-    setLoading(true);
-    const { data } = await supabase
-      .from("custom_questions")
-      .select("id, question")
-      .order("created_at", { ascending: true });
-    setQuestions(data ?? []);
-    setLoading(false);
-  }
-
   function goToAuth() {
     router.push("/auth");
   }
@@ -54,6 +55,7 @@ export default function QuestionsPage() {
   async function addQuestion() {
     const trimmed = input.trim();
     if (!trimmed) { setError("Question cannot be empty."); return; }
+    if (trimmed.length > 500) { setError("Keep the question under 500 characters."); return; }
     if (trimmed.length < 10) { setError("Question is too short."); return; }
     if (questions.some((q) => q.question === trimmed)) { setError("This question already exists."); return; }
 
@@ -69,8 +71,11 @@ export default function QuestionsPage() {
     setError("");
   }
 
-  async function deleteQuestion(id: string) {
-    await supabase.from("custom_questions").delete().eq("id", id);
+  async function deleteQuestion(id: string, text: string) {
+    if (!window.confirm(`Delete "${text}"?`)) return;
+    const { error: err } = await supabase.from("custom_questions").delete().eq("id", id);
+    if (err) { setError("The question was not deleted. Try again."); return; }
+    setError("");
     setQuestions((prev) => prev.filter((q) => q.id !== id));
   }
 
@@ -108,7 +113,7 @@ export default function QuestionsPage() {
         <div>
           <h1 className="text-2xl font-bold">Custom Questions</h1>
           <p className="text-gray-400 text-sm mt-1">
-            Add your own interview questions. They'll be included in your practice sessions.
+            Add your own interview questions. They&apos;ll be included in your practice sessions.
           </p>
         </div>
 
@@ -141,6 +146,7 @@ export default function QuestionsPage() {
               <div className="flex gap-2">
                 <input
                   type="text"
+                  aria-label="New question"
                   value={input}
                   onChange={(e) => { setInput(e.target.value); setError(""); }}
                   onKeyDown={handleKeyDown}
@@ -155,7 +161,7 @@ export default function QuestionsPage() {
                   Add
                 </button>
               </div>
-              {error && <p className="text-red-400 text-xs">{error}</p>}
+              {error && <p role="alert" className="text-red-400 text-sm">{error}</p>}
             </div>
 
             {/* Question list */}
@@ -175,8 +181,9 @@ export default function QuestionsPage() {
                   >
                     <p className="text-sm text-gray-200 leading-relaxed flex-1">{q.question}</p>
                     <button
-                      onClick={() => deleteQuestion(q.id)}
-                      className="text-gray-600 hover:text-red-400 transition-colors mt-0.5 shrink-0"
+                      onClick={() => deleteQuestion(q.id, q.question)}
+                      aria-label={`Delete "${q.question}"`}
+                      className="text-gray-400 hover:text-red-400 transition-colors p-3 -m-3 shrink-0"
                     >
                       <Trash2 size={15} />
                     </button>

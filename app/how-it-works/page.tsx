@@ -100,7 +100,7 @@ export default function HowItWorksPage() {
         <div>
           <h1 className="text-3xl font-bold mb-3">How It Works</h1>
           <p className="text-gray-400 leading-relaxed">
-            Every score and signal in InterviewIQ is derived from a real measurement. Here's exactly what runs under the hood — no black boxes.
+            Every score and signal in InterviewIQ is derived from a real measurement. Here&apos;s exactly what runs under the hood — no black boxes.
           </p>
         </div>
 
@@ -131,7 +131,7 @@ export default function HowItWorksPage() {
 
         <div className="bg-gray-900 border border-gray-800 rounded-xl p-5 text-sm text-gray-400 space-y-2">
           <p className="text-white font-semibold text-base">Privacy</p>
-          <p>Your camera and microphone are only used locally for analysis. Video frames are processed in-browser by MediaPipe — they are never uploaded. Audio is sent to Groq's API only for transcription and is not stored.</p>
+          <p>Your camera and microphone are only used locally for analysis. Video frames are processed in-browser by MediaPipe — they are never uploaded. Audio is sent to Groq&apos;s API only for transcription and is not stored.</p>
         </div>
 
         <div className="text-center">

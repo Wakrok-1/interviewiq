@@ -1,22 +1,6 @@
 "use client";
 
-interface AIFeedback {
-  isBehavioral: boolean;
-  relevanceScore: number;
-  grammarScore: number;
-  fluencyScore: number;
-  starScore: number | null;
-  starComponents: {
-    situation: boolean;
-    task: boolean;
-    action: boolean;
-    result: boolean;
-  } | null;
-  overallScore: number;
-  strengths: string[];
-  improvements: string[];
-  tip: string;
-}
+import type { AIFeedback } from "@/lib/feedback";
 
 interface StutterData {
   stutterCount: number;
@@ -33,6 +17,8 @@ interface Props {
   posture: "good" | "poor" | "unknown";
   aiFeedback: AIFeedback | null;
   analyzing: boolean;
+  error: string;
+  onRetry: () => void;
   stutterData: StutterData | null;
 }
 
@@ -66,7 +52,7 @@ function scoreColor(score: number) {
   return { text: "text-red-400", bar: "bg-red-400" };
 }
 
-export default function FeedbackPanel({ transcript, eyeContact, posture, aiFeedback, analyzing, stutterData }: Props) {
+export default function FeedbackPanel({ transcript, eyeContact, posture, aiFeedback, analyzing, error, onRetry, stutterData }: Props) {
   if (!transcript) {
     return (
       <div className="bg-gray-900 rounded-xl p-5 border border-gray-800 text-gray-500 text-sm text-center">
@@ -86,6 +72,18 @@ export default function FeedbackPanel({ transcript, eyeContact, posture, aiFeedb
         <div className="flex items-center gap-2 text-sm text-blue-400 animate-pulse">
           <div className="w-4 h-4 border-2 border-blue-400 border-t-transparent rounded-full animate-spin" />
           Analyzing your answer with AI...
+        </div>
+      )}
+
+      {error && (
+        <div role="alert" className="border border-red-800 bg-red-950 rounded-lg p-4 space-y-3">
+          <p className="text-sm text-red-200">{error} Your answer is saved below.</p>
+          <button
+            onClick={onRetry}
+            className="px-4 py-2.5 rounded-lg text-sm font-semibold bg-blue-600 hover:bg-blue-700 transition-colors"
+          >
+            Get feedback again
+          </button>
         </div>
       )}
 
@@ -189,10 +187,12 @@ export default function FeedbackPanel({ transcript, eyeContact, posture, aiFeedb
           )}
 
           {/* Tip */}
-          <div className="bg-blue-900/20 border border-blue-800 rounded-lg p-3">
-            <p className="text-blue-400 text-xs font-semibold mb-1">PRO TIP</p>
-            <p className="text-sm text-gray-300">{aiFeedback.tip}</p>
-          </div>
+          {aiFeedback.tip && (
+            <div className="bg-blue-900/20 border border-blue-800 rounded-lg p-3">
+              <p className="text-blue-400 text-xs font-semibold mb-1">PRO TIP</p>
+              <p className="text-sm text-gray-300">{aiFeedback.tip}</p>
+            </div>
+          )}
         </>
       )}
 
@@ -212,7 +212,7 @@ export default function FeedbackPanel({ transcript, eyeContact, posture, aiFeedb
             {fillers.count} detected
           </p>
           {fillers.words.length > 0 && (
-            <p className="text-xs text-gray-500 mt-1">"{fillers.words.join('", "')}"</p>
+            <p className="text-xs text-gray-500 mt-1">&ldquo;{fillers.words.join("”, “")}&rdquo;</p>
           )}
         </div>
 

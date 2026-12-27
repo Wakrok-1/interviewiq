@@ -37,45 +37,41 @@ let cachedFace: FaceLandmarker | null = null;
 let cachedPose: PoseLandmarker | null = null;
 let loadingPromise: Promise<void> | null = null;
 
-async function getModels(): Promise<void> {
-  if (cachedFace && cachedPose) return;
-  if (loadingPromise) return loadingPromise;
+// Must match the installed package, otherwise a new release can break the camera
+const VISION = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.32/wasm";
+const MODELS = "https://storage.googleapis.com/mediapipe-models";
 
-  loadingPromise = (async () => {
-    const vision = await FilesetResolver.forVisionTasks(
-      "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/wasm"
-    );
-    const [face, pose] = await Promise.all([
-      FaceLandmarker.createFromOptions(vision, {
-        baseOptions: {
-          modelAssetPath:
-            "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
-          delegate: "GPU",
-        },
-        runningMode: "VIDEO",
-        numFaces: 1,
-        outputFaceBlendshapes: false,
-        outputFacialTransformationMatrixes: true,
-      }),
-      PoseLandmarker.createFromOptions(vision, {
-        baseOptions: {
-          modelAssetPath:
-            "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
-          delegate: "GPU",
-        },
-        runningMode: "VIDEO",
-        numPoses: 1,
-      }),
-    ]);
-    cachedFace = face;
-    cachedPose = pose;
-  })();
+async function loadModels(delegate: "GPU" | "CPU") {
+  const vision = await FilesetResolver.forVisionTasks(VISION);
+  [cachedFace, cachedPose] = await Promise.all([
+    FaceLandmarker.createFromOptions(vision, {
+      baseOptions: { modelAssetPath: `${MODELS}/face_landmarker/face_landmarker/float16/1/face_landmarker.task`, delegate },
+      runningMode: "VIDEO",
+      numFaces: 1,
+    }),
+    PoseLandmarker.createFromOptions(vision, {
+      baseOptions: { modelAssetPath: `${MODELS}/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task`, delegate },
+      runningMode: "VIDEO",
+      numPoses: 1,
+    }),
+  ]);
+}
 
+function getModels(): Promise<void> {
+  if (cachedFace && cachedPose) return Promise.resolve();
+  loadingPromise ??= loadModels("GPU")
+    .catch(() => loadModels("CPU"))
+    .catch((error) => {
+      loadingPromise = null; // so the next visit can try again
+      throw error;
+    });
   return loadingPromise;
 }
 
-// Smoothing buffer — majority vote over last N frames
-const SMOOTH_FRAMES = 12;
+// Ten checks a second are enough, and keep the phone cool
+const CHECK_EVERY_MS = 100;
+// Majority vote over the last checks, so a blink does not count
+const SMOOTH_FRAMES = 6;
 const eyeContactBuffer: boolean[] = [];
 const postureBuffer: Array<"good" | "poor"> = [];
 
@@ -93,50 +89,70 @@ function smoothPosture(buffer: Array<"good" | "poor">, value: "good" | "poor"): 
 
 export default function CameraFeed({ onMetrics, className }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const animRef = useRef<number>(0);
   const onMetricsRef = useRef(onMetrics);
-  const [status, setStatus] = useState<"loading" | "active" | "error">("loading");
+  const [camera, setCamera] = useState<"starting" | "on" | "blocked" | "missing" | "error">("starting");
+  const [model, setModel] = useState<"loading" | "ready" | "failed">("loading");
 
   useEffect(() => { onMetricsRef.current = onMetrics; }, [onMetrics]);
 
   useEffect(() => {
     let stream: MediaStream | null = null;
+    let stopped = false;
+    let frame = 0;
+    let lastCheck = 0;
 
     async function init() {
+      // Show the camera first. The model is a big download and may fail on its own.
       try {
-        await getModels();
-
-        stream = await navigator.mediaDevices.getUserMedia({
+        const opened = await navigator.mediaDevices.getUserMedia({
           video: { facingMode: "user", width: 640, height: 480 },
           audio: false,
         });
-
         const video = videoRef.current;
-        if (!video) return;
-        video.srcObject = stream;
-        await new Promise<void>((res) => {
-          video.onloadedmetadata = () => { video.play(); res(); };
-        });
+        if (stopped || !video) {
+          opened.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        stream = opened;
+        video.srcObject = opened;
+        await video.play().catch(() => { /* the browser starts it on the next tap */ });
+        if (stopped) return;
+        setCamera("on");
+      } catch (error) {
+        if (stopped) return;
+        const name = error instanceof Error ? error.name : "";
+        setCamera(name === "NotAllowedError" ? "blocked" : name === "NotFoundError" ? "missing" : "error");
+        return;
+      }
 
-        setStatus("active");
+      try {
+        await getModels();
+        if (stopped) return;
+        setModel("ready");
         detect();
       } catch {
-        setStatus("error");
+        if (!stopped) setModel("failed");
       }
     }
 
     function detect() {
+      if (stopped) return;
+      frame = requestAnimationFrame(detect);
       const video = videoRef.current;
-      const canvas = canvasRef.current;
-      if (!video || !canvas || !cachedFace || !cachedPose || video.readyState < 2) {
-        animRef.current = requestAnimationFrame(detect);
+      const now = performance.now();
+      if (!video || !cachedFace || !cachedPose || video.readyState < 2 || now - lastCheck < CHECK_EVERY_MS) return;
+      lastCheck = now;
+
+      let faceResult, poseResult;
+      try {
+        faceResult = cachedFace.detectForVideo(video, now);
+        poseResult = cachedPose.detectForVideo(video, now);
+      } catch {
+        cancelAnimationFrame(frame);
+        setModel("failed");
+        onMetricsRef.current({ eyeContact: false, posture: "unknown" });
         return;
       }
-
-      const now = performance.now();
-      const faceResult = cachedFace.detectForVideo(video, now);
-      const poseResult = cachedPose.detectForVideo(video, now);
 
       // --- Eye contact ---
       let rawEyeContact = false;
@@ -215,7 +231,6 @@ export default function CameraFeed({ onMetrics, className }: Props) {
 
       if (!faceResult.faceLandmarks?.length && !poseResult.landmarks?.length) {
         onMetricsRef.current({ eyeContact: false, posture: "unknown" });
-        animRef.current = requestAnimationFrame(detect);
         return;
       }
 
@@ -223,47 +238,53 @@ export default function CameraFeed({ onMetrics, className }: Props) {
         eyeContact: smoothBool(eyeContactBuffer, rawEyeContact),
         posture: smoothPosture(postureBuffer, rawPosture),
       });
-
-      animRef.current = requestAnimationFrame(detect);
     }
 
     init();
 
     return () => {
-      cancelAnimationFrame(animRef.current);
+      stopped = true;
+      cancelAnimationFrame(frame);
       stream?.getTracks().forEach((t) => t.stop());
       // Don't close models — cached for reuse
     };
   }, []);
+
+  const problem = {
+    blocked: ["The camera is blocked", "Allow it in your browser settings. You can still practise without it."],
+    missing: ["No camera was found", "You can still practise without it."],
+    error: ["The camera did not start", "Another app may be using it. You can still practise without it."],
+  };
 
   return (
     <div className={className ?? "relative rounded-xl overflow-hidden bg-gray-900 aspect-video w-full"}>
       <video
         ref={videoRef}
         className="w-full h-full object-cover scale-x-[-1]"
+        aria-label="Your camera"
         muted
         playsInline
       />
-      <canvas ref={canvasRef} className="hidden" />
 
-      {status === "loading" && (
+      {camera === "starting" && (
         <div className="absolute inset-0 flex items-center justify-center bg-gray-900">
-          <div className="text-center">
-            <div className="w-8 h-8 border-2 border-blue-400 border-t-transparent rounded-full animate-spin mx-auto mb-2" />
-            <p className="text-sm text-gray-400">Loading AI model...</p>
-            <p className="text-xs text-gray-600 mt-1">First load may take a few seconds</p>
-          </div>
+          <p className="text-sm text-gray-300">Starting your camera...</p>
         </div>
       )}
 
-      {status === "error" && (
-        <div className="absolute inset-0 flex items-center justify-center bg-gray-900">
-          <div className="text-center text-red-400">
-            <p className="text-2xl mb-2">📷</p>
-            <p className="text-sm">Camera access denied</p>
-            <p className="text-xs text-gray-500 mt-1">Allow camera in browser settings</p>
-          </div>
+      {camera !== "starting" && camera !== "on" && (
+        <div role="alert" className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-gray-900 px-6 text-center">
+          <p className="text-sm font-semibold text-white">{problem[camera][0]}</p>
+          <p className="text-sm text-gray-300">{problem[camera][1]}</p>
         </div>
+      )}
+
+      {camera === "on" && model !== "ready" && (
+        <p role="status" className="absolute inset-x-0 bottom-0 bg-gray-950/85 px-4 py-2 text-sm text-gray-200">
+          {model === "loading"
+            ? "Loading the eye contact and posture check. You can start already."
+            : "Eye contact and posture cannot be checked right now. Your answer still gets feedback."}
+        </p>
       )}
     </div>
   );

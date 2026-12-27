@@ -4,8 +4,9 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { ChevronRight, RotateCcw, Settings } from "lucide-react";
 import CameraFeed from "@/components/CameraFeed";
-import SpeechRecorder, { type StutterData } from "@/components/SpeechRecorder";
+import SpeechRecorder, { type RecorderStatus, type StutterData } from "@/components/SpeechRecorder";
 import FeedbackPanel from "@/components/FeedbackPanel";
+import { parseFeedback, type AIFeedback } from "@/lib/feedback";
 import { createClient } from "@/lib/supabase";
 
 const DEFAULT_QUESTIONS = [
@@ -35,55 +36,35 @@ interface Metrics {
   posture: "good" | "poor" | "unknown";
 }
 
-interface AIFeedback {
-  isBehavioral: boolean;
-  relevanceScore: number;
-  grammarScore: number;
-  fluencyScore: number;
-  starScore: number | null;
-  starComponents: {
-    situation: boolean;
-    task: boolean;
-    action: boolean;
-    result: boolean;
-  } | null;
-  overallScore: number;
-  strengths: string[];
-  improvements: string[];
-  tip: string;
-}
-
 export default function InterviewPage() {
   const [question, setQuestion] = useState("");
   const [transcript, setTranscript] = useState("");
   const [submitted, setSubmitted] = useState(false);
-  const [recording, setRecording] = useState(false);
+  const [recorder, setRecorder] = useState<RecorderStatus>("idle");
   const [metrics, setMetrics] = useState<Metrics>({ eyeContact: false, posture: "unknown" });
   const [questionIndex, setQuestionIndex] = useState(1);
   const [aiFeedback, setAiFeedback] = useState<AIFeedback | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
+  const [feedbackError, setFeedbackError] = useState("");
   const [stutterData, setStutterData] = useState<StutterData | null>(null);
   const [allQuestions, setAllQuestions] = useState<string[]>(DEFAULT_QUESTIONS);
 
-  // Load custom questions from Supabase if signed in
   useEffect(() => {
+    // Picked after loading, so the server and the browser show the same first page
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setQuestion(randomFrom(DEFAULT_QUESTIONS));
+
+    // Signed in: add your own questions for the next picks, without
+    // changing the question you may already be answering
     const supabase = createClient();
     supabase.auth.getUser().then(async ({ data }) => {
-      if (data.user) {
-        const { data: rows } = await supabase
-          .from("custom_questions")
-          .select("question");
-        if (rows && rows.length > 0) {
-          setAllQuestions([...DEFAULT_QUESTIONS, ...rows.map((r: { question: string }) => r.question)]);
-        }
+      if (!data.user) return;
+      const { data: rows } = await supabase.from("custom_questions").select("question");
+      if (rows?.length) {
+        setAllQuestions([...DEFAULT_QUESTIONS, ...rows.map((r: { question: string }) => r.question)]);
       }
-    });
+    }).catch(() => { /* the built-in questions still work */ });
   }, []);
-
-  useEffect(() => {
-    setQuestion(randomFrom(allQuestions));
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [allQuestions]);
 
   const handleTranscript = useCallback((text: string) => {
     setTranscript((prev) => (prev ? prev + " " + text : text));
@@ -94,7 +75,7 @@ export default function InterviewPage() {
   }, []);
 
   const handleMetrics = useCallback((m: Metrics) => {
-    setMetrics(m);
+    setMetrics((old) => (old.eyeContact === m.eyeContact && old.posture === m.posture ? old : m));
   }, []);
 
   const handleStutterData = useCallback((data: StutterData) => {
@@ -105,36 +86,42 @@ export default function InterviewPage() {
     if (!transcript.trim()) return;
     setSubmitted(true);
     setAnalyzing(true);
+    setFeedbackError("");
     try {
       const res = await fetch("/api/analyze", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ question, transcript }),
       });
-      const data = await res.json();
-      setAiFeedback(data);
+      const data = await res.json().catch(() => null);
+      const feedback = res.ok ? parseFeedback(data) : null;
+      if (feedback) setAiFeedback(feedback);
+      else setFeedbackError(data?.error ?? "The feedback did not load. Try again.");
     } catch {
-      // feedback panel still shows body language metrics
+      setFeedbackError("No connection. Check your internet and try again.");
     } finally {
       setAnalyzing(false);
     }
-  }
-
-  function nextQuestion() {
-    setQuestion(randomFrom(allQuestions, question));
-    setTranscript("");
-    setSubmitted(false);
-    setAiFeedback(null);
-    setStutterData(null);
-    setQuestionIndex((n) => n + 1);
   }
 
   function resetAnswer() {
     setTranscript("");
     setSubmitted(false);
     setAiFeedback(null);
+    setFeedbackError("");
     setStutterData(null);
   }
+
+  function nextQuestion() {
+    resetAnswer();
+    setRecorder("idle");
+    setQuestion(randomFrom(allQuestions, question));
+    setQuestionIndex((n) => n + 1);
+  }
+
+  const recording = recorder === "recording";
+  // A failed upload still leaves the live captions to submit
+  const canSubmit = !!transcript.trim() && (recorder === "idle" || recorder === "failed");
 
   return (
     <div className="min-h-screen bg-gray-950 text-white flex flex-col">
@@ -217,7 +204,7 @@ export default function InterviewPage() {
                     <p className="text-sm text-gray-200 leading-relaxed">{transcript}</p>
                   ) : (
                     <p className="text-sm text-gray-600 italic">
-                      {recording ? "Listening — speak your answer..." : "Click Start Recording to begin"}
+                      {recording ? "Listening..." : "Press Start recording to begin"}
                     </p>
                   )}
                 </div>
@@ -229,14 +216,16 @@ export default function InterviewPage() {
                   <SpeechRecorder
                     onTranscript={handleTranscript}
                     onFinalTranscript={handleFinalTranscript}
-                    onRecordingChange={setRecording}
+                    onStatusChange={setRecorder}
+                    onStart={resetAnswer}
+                    hasAnswer={!!transcript}
                     onStutterData={handleStutterData}
                     question={question}
                   />
                   <div className="flex gap-3">
                     <button
                       onClick={resetAnswer}
-                      disabled={!transcript}
+                      disabled={!canSubmit}
                       className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm text-gray-400 hover:text-white border border-gray-700 hover:border-gray-500 disabled:opacity-30 transition-colors"
                     >
                       <RotateCcw size={13} />
@@ -244,7 +233,7 @@ export default function InterviewPage() {
                     </button>
                     <button
                       onClick={submitAnswer}
-                      disabled={!transcript.trim() || recording}
+                      disabled={!canSubmit}
                       className="flex items-center gap-1.5 px-6 py-2 rounded-lg text-sm font-semibold bg-blue-500 hover:bg-blue-600 disabled:opacity-30 transition-colors"
                     >
                       Submit Answer
@@ -265,6 +254,8 @@ export default function InterviewPage() {
                 posture={metrics.posture}
                 aiFeedback={aiFeedback}
                 analyzing={analyzing}
+                error={feedbackError}
+                onRetry={submitAnswer}
                 stutterData={stutterData}
               />
               <button
