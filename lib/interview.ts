@@ -104,8 +104,8 @@ export function readSummary(raw: unknown, answers: string[], hasAd: boolean): Su
 
   return {
     summary,
-    strengths: points(d.strengths).filter((p) => p.quote).slice(0, 3),
-    weaknesses: points(d.weaknesses).slice(0, 3),
+    strengths: points(d.strengths).filter((p) => p.quote).slice(0, 2),
+    weaknesses: points(d.weaknesses).slice(0, 2),
     requirements,
   };
 }

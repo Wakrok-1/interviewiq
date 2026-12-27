@@ -27,9 +27,8 @@ Return exactly this JSON structure:
   "relevanceScore": <0-100, how well the answer addresses the question. An answer that never addresses it scores under 15>,
   "grammarScore": <0-100, grammar and clarity of the wording>,
   "sentenceParts": <one entry for every sentence number with the parts that sentence covers, for example {"1": ["${partKeys(kind)[0]}"], "2": []}. Use only the names above. Be strict: greetings, empty sentences and sentences about something else cover nothing>,
-  "strengths": [<up to 2 things done well, each one sentence under 20 words. Empty if there is nothing real to praise>],
-  "improvements": [<up to 2 notes to the candidate, most important first, each under 15 words, plain and kind, like a teacher writing in the margin. If a part is missing, the first note asks for it>],
-  "tip": "<one specific thing to try in the next attempt, under 25 words>"
+  "strengths": [<the one best thing, in one sentence under 20 words. Empty if there is nothing real to praise>],
+  "improvements": [<up to 2 notes to the candidate, most important first, each under 15 words, plain and kind, like a teacher writing in the margin. If a part is missing, the first note asks for it. Each note must be about something in this answer>]
 }`;
 }
 

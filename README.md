@@ -19,7 +19,7 @@ InterviewIQ simulates a real job interview and gives you instant, AI-driven feed
 - **Relevance**: how directly the answer addresses the question
 - **Grammar and clarity**
 - **Structure**: story questions need situation, task, action and result (STAR), direct questions need a point, a reason and an example, and an introduction needs now, past and next. Each part is written in the margin next to the sentence that covers it
-- Strengths, improvements and one tip
+- The best thing about the answer, and at most two notes on what to improve
 
 The overall score is a fixed sum in code (`lib/score.ts`), not a number from the AI. Answers under 15 words get no score.
 

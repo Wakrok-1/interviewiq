@@ -5,6 +5,7 @@ import { questionKind, type PartKey } from "@/lib/question-kind";
 import { DEFAULT_QUESTIONS } from "@/lib/questions";
 import { totalScore } from "@/lib/score";
 import { marginRows, splitSentences } from "@/lib/sentences";
+import { loudness, SPEECH_LEVEL } from "@/lib/sound";
 import { analyseSpeech } from "@/lib/speech";
 
 /** Each word takes 0.3 s with 0.1 s between. "[2]" adds 2 seconds of silence. */
@@ -76,7 +77,7 @@ describe("fluency", () => {
 });
 
 describe("overall score", () => {
-  const story: AIFeedback = { kind: "story", relevanceScore: 80, grammarScore: 60, sentenceParts: [["situation"], ["task", "action"]], strengths: [], improvements: [], tip: "" };
+  const story: AIFeedback = { kind: "story", relevanceScore: 80, grammarScore: 60, sentenceParts: [["situation"], ["task", "action"]], strengths: [], improvements: [] };
   it("adds up what is shown", () => expect(totalScore(story, 100)).toMatchObject({ overall: 78, held: false })); // 75*40% + 80*30% + 60*15% + 100*15%
   it("counts the parts that fit the question", () =>
     expect(totalScore({ ...story, kind: "direct", sentenceParts: [["point"], []] }, null).parts[0]).toMatchObject({ label: "Structure, 1 of 3 parts", score: 33 }));
@@ -221,5 +222,14 @@ describe("body language", () => {
     expect(new BodyTally().report().eyeContact).toBe("not ready");
     expect(during({ every: 100, count: 10 }, () => ({ eyeContact: true, posture: "good" })).eyeContact).toBe("too short");
     expect(during({ every: 100, count: 50 }, () => ({ eyeContact: true, posture: null }))).toEqual({ eyeContact: 100, posture: "not in view" });
+  });
+});
+
+describe("hearing the microphone", () => {
+  it("tells speech from a quiet room", () => {
+    const wave = (size: number) => Array.from({ length: 200 }, (_, i) => Math.sin(i / 5) * size);
+    expect(loudness([])).toBe(0);
+    expect(loudness(wave(0.1))).toBeGreaterThan(SPEECH_LEVEL);
+    expect(loudness(wave(0.003))).toBeLessThan(SPEECH_LEVEL);
   });
 });

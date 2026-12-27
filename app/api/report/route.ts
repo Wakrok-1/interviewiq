@@ -21,8 +21,8 @@ Rules:
 Return exactly this JSON:
 {
   "summary": "<two sentences, under 40 words: how it went and the one thing to change first>",
-  "strengths": [<up to 3: {"point": "<under 20 words>", "quote": "<their words>", "answer": <number>}. Empty if there is nothing real to praise>],
-  "weaknesses": [<1 to 3, most important first: {"point": "<under 20 words>", "quote": "<their words or empty>", "answer": <number>, "fix": "<what to say or do next time, under 30 words>"}>]${
+  "strengths": [<up to 2: {"point": "<under 20 words>", "quote": "<their words>", "answer": <number>}. Empty if there is nothing real to praise>],
+  "weaknesses": [<1 or 2, most important first: {"point": "<under 20 words>", "quote": "<their words or empty>", "answer": <number>, "fix": "<how to improve exactly that answer: what they could have said, built from their own story, under 30 words. Never invent facts or numbers for them>"}>]${
     hasAd
       ? `,
   "requirements": [<up to 6 of the most important things the job ad asks for: {"need": "<under 10 words>", "shown": "<yes, partly or no: did the answers show it?>"}>]`

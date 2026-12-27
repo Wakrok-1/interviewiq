@@ -79,6 +79,13 @@ Done before step 3, so the new screens of step 3 are built once. The old app is 
 - The interview survives a refresh (sessionStorage). The last 15 reports are at `/results` (localStorage).
 - The main weak point goes into the next interview.
 
+### Shorter feedback
+- One answer: the marked text, at most two notes, and what worked. The numbers open under "How you got this score".
+- Report: one summary, two areas to improve, two strengths. Everything else is one line each that opens.
+- The separate "tip" is gone, because it said the same as the notes.
+- While recording, a warning after 5 seconds without any sound (`lib/sound.ts`).
+- Not built, Raimi decided: practising a question again from the report, and a voice for the interviewer.
+
 ### Near and far
 The face model did not find faces that are small in the picture, although the body model did. The app now zooms in on the
 head first. Tested with the real models: from about 50 pixels across the face it gives the same result, below that it

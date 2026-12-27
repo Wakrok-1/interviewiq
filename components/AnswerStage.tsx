@@ -72,6 +72,9 @@ export default function AnswerStage({
         <div hidden={blocked} className="mx-auto max-w-5xl px-5 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-8">
           <div role="alert">
             {recorder.error && <p className="mb-3 text-red">{recorder.error}</p>}
+            {recording && recorder.quiet && !words && (
+              <p className="mb-3 text-red">We hear nothing yet. Speak up, or check that your microphone is on.</p>
+            )}
           </div>
           {status === "failed" ? (
             <div className="flex flex-wrap items-center gap-x-6 gap-y-1">

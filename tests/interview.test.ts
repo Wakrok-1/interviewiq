@@ -93,7 +93,7 @@ describe("the report", () => {
     const turn = (score: number | null, eyes: number | null): Turn => ({
       question: "Q", step: "followup", transcript: "", speech: null,
       body: { eyeContact: eyes ?? "too short", posture: "not in view" },
-      feedback: score === null ? null : { kind: "followup", relevanceScore: score, grammarScore: score, sentenceParts: [["answer", "detail"]], strengths: [], improvements: [], tip: "" },
+      feedback: score === null ? null : { kind: "followup", relevanceScore: score, grammarScore: score, sentenceParts: [["answer", "detail"]], strengths: [], improvements: [] },
     });
     const turns = [turn(100, 80), turn(null, null)];
     expect(interviewScore(turns)).toBe(50);

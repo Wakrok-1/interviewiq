@@ -10,7 +10,7 @@ import { POST as transcribe } from "@/app/api/transcribe/route";
 
 const SENT = {
   relevanceScore: 82, grammarScore: 74, sentenceParts: { 1: ["situation"], 2: ["task", "action"] },
-  strengths: ["Clear example"], improvements: ["Say the result"], tip: "End with a number.",
+  strengths: ["Clear example"], improvements: ["Say the result"],
 };
 const GOOD = { ...SENT, kind: "story", sentenceParts: [["situation"], ["task", "action"]] };
 const groq = vi.fn();
@@ -63,7 +63,7 @@ describe("reading the AI result", () => {
   it("only accepts parts that belong to the kind of question", () =>
     expect(parseFeedback({ ...SENT, sentenceParts: { 1: ["situation", "point"], 2: ["example"] } }, "direct", 2)?.sentenceParts).toEqual([["point"], ["example"]]));
   it("survives missing lists", () =>
-    expect(parseFeedback({ ...SENT, strengths: undefined, improvements: "x", tip: 3 }, "story", 2)).toMatchObject({ strengths: [], improvements: [], tip: "" }));
+    expect(parseFeedback({ ...SENT, strengths: undefined, improvements: "x" }, "story", 2)).toMatchObject({ strengths: [], improvements: [] }));
 });
 
 describe("POST /api/analyze", () => {

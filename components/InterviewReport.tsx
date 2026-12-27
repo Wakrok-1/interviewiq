@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { KINDS, questionKind } from "@/lib/question-kind";
 import { averageShare, turnScore, type Point, type Summary, type Turn } from "@/lib/interview";
+import Fold from "./Fold";
 import MarkedAnswer from "./MarkedAnswer";
 import PenScore from "./PenScore";
 
@@ -43,7 +44,7 @@ export default function InterviewReport({ title, date, score, summary, turns, ch
 
       <div className="mt-10 grid gap-x-16 gap-y-10 lg:grid-cols-2">
         <section>
-          <h2 className="border-t border-ink pt-3 text-xl font-semibold">Work on this</h2>
+          <h2 className="border-t border-ink pt-3 text-xl font-semibold">Areas to improve</h2>
           {summary.weaknesses.length === 0 && <p className="mt-3">Nothing big. Practise a harder job ad next.</p>}
           <ol className="mt-3 space-y-6">
             {summary.weaknesses.map((point) => (
@@ -71,55 +72,51 @@ export default function InterviewReport({ title, date, score, summary, turns, ch
           </ul>
         </section>
 
-        {summary.requirements.length > 0 && (
-          <section>
-            <h2 className="border-t border-ink pt-3 text-xl font-semibold">What this job asks for</h2>
-            <dl className="mt-2">
-              {summary.requirements.map((r) => (
-                <div key={r.need} className="flex items-baseline justify-between gap-5 py-1.5">
-                  <dt className="min-w-0 [overflow-wrap:anywhere]">{r.need}</dt>
-                  <dd className={`shrink-0 ${r.shown === "no" ? "font-semibold text-red" : r.shown === "yes" ? "font-semibold" : "text-soft"}`}>
-                    {SHOWN[r.shown]}
-                  </dd>
+      </div>
+
+      <div className="mt-10">{children}</div>
+
+      <section className="mt-10">
+        <h2 className="text-xl font-semibold">The details</h2>
+        <div className="mt-3">
+          {summary.requirements.length > 0 && (
+            <Fold
+              title="What this job asks for"
+              aside={`${summary.requirements.filter((r) => r.shown === "yes").length} of ${summary.requirements.length} shown`}
+            >
+              <dl className="max-w-2xl">
+                {summary.requirements.map((r) => (
+                  <div key={r.need} className="flex items-baseline justify-between gap-5 py-1.5">
+                    <dt className="min-w-0 [overflow-wrap:anywhere]">{r.need}</dt>
+                    <dd className={`shrink-0 ${r.shown === "no" ? "font-semibold text-red" : r.shown === "yes" ? "font-semibold" : "text-soft"}`}>
+                      {SHOWN[r.shown]}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </Fold>
+          )}
+          <Fold title="How you came across" aside={spoken ? `${slips} slip${slips === 1 ? "" : "s"}` : undefined}>
+            <dl className="max-w-2xl">
+              {[
+                ["Um, repeats and long silences", spoken ? `${slips} in ${spoken} words` : "Not measured"],
+                ["Looking at the camera", eyes === null ? "Not measured" : `${eyes}% of the time`],
+                ["Sitting straight", posture === null ? "Not measured" : `${posture}% of the time`],
+              ].map(([label, value]) => (
+                <div key={label} className="flex items-baseline justify-between gap-5 py-1.5">
+                  <dt>{label}</dt>
+                  <dd className={`shrink-0 ${value === "Not measured" ? "text-soft" : "font-semibold"}`}>{value}</dd>
                 </div>
               ))}
             </dl>
-          </section>
-        )}
-
-        <section>
-          <h2 className="border-t border-ink pt-3 text-xl font-semibold">How you came across</h2>
-          <dl className="mt-2">
-            {[
-              ["Slips such as um, repeats and long silences", spoken ? `${slips} in ${spoken} words` : "Not measured"],
-              ["Looking at the camera", eyes === null ? "Not measured" : `${eyes}% of the time`],
-              ["Sitting straight", posture === null ? "Not measured" : `${posture}% of the time`],
-            ].map(([label, value]) => (
-              <div key={label} className="flex items-baseline justify-between gap-5 py-1.5">
-                <dt>{label}</dt>
-                <dd className={`shrink-0 ${value === "Not measured" ? "text-soft" : "font-semibold"}`}>{value}</dd>
-              </div>
-            ))}
-          </dl>
-        </section>
-      </div>
-
-      <section className="mt-12">
-        <h2 className="border-t border-ink pt-3 text-xl font-semibold">Every answer</h2>
-        <p className="mt-1 text-soft">The total is the average. Open one to see it marked.</p>
-        <div className="mt-3">
+          </Fold>
           {turns.map((turn, i) => (
-            <details key={i} className="group border-b border-line">
-              <summary className="flex min-h-14 cursor-pointer items-baseline gap-4 py-3">
-                <span className="text-soft">{i + 1}</span>
-                <span className="min-w-0 flex-1 font-semibold underline decoration-line underline-offset-4 group-open:no-underline">
-                  {turn.question}
-                </span>
-                <span className="shrink-0">
-                  <b className="font-semibold">{turnScore(turn)}</b><span className="text-soft">/100</span>
-                </span>
-              </summary>
-              <div className="max-w-2xl pb-8 pt-2">
+            <Fold
+              key={i}
+              title={`${i + 1}. ${turn.question}`}
+              aside={<><b className="font-semibold">{turnScore(turn)}</b><span className="text-soft">/100</span></>}
+            >
+              <div className="max-w-2xl">
                 {!turn.feedback && (
                   <p className="mb-4">
                     {turn.transcript ? "Too short to mark, so it counts as 0." : "No answer, so it counts as 0."}{" "}
@@ -135,11 +132,10 @@ export default function InterviewReport({ title, date, score, summary, turns, ch
                   />
                 )}
               </div>
-            </details>
+            </Fold>
           ))}
         </div>
       </section>
-      <div className="mt-10">{children}</div>
     </article>
   );
 }

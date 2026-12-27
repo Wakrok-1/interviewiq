@@ -8,7 +8,6 @@ export interface AIFeedback {
   sentenceParts: PartKey[][];
   strengths: string[];
   improvements: string[];
-  tip: string;
 }
 
 function score(value: unknown): number | null {
@@ -51,7 +50,6 @@ export function parseFeedback(raw: unknown, kind: QuestionKind, sentenceCount: n
     sentenceParts,
     strengths: lines(d.strengths),
     improvements: lines(d.improvements),
-    tip: typeof d.tip === "string" ? d.tip.trim().slice(0, 600) : "",
   };
 }
 

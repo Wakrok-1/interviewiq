@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { MAX_ANSWER_SECONDS } from "@/lib/audio";
+import { watchForSound } from "@/lib/sound";
 import { analyseSpeech, type SpeechReport } from "@/lib/speech";
 
 /** "failed" means the recording exists but could not be sent yet. */
@@ -52,6 +53,7 @@ export function useRecorder({ question, onAnswer, onStatusChange }: Options) {
   const [interim, setInterim] = useState(""); // the words being heard now
   const [seconds, setSeconds] = useState(0);
   const [errorMsg, setErrorMsg] = useState("");
+  const [quiet, setQuiet] = useState(false); // recording, but nothing is heard
 
   const recorderRef = useRef<MediaRecorder | null>(null);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
@@ -59,6 +61,7 @@ export function useRecorder({ question, onAnswer, onStatusChange }: Options) {
   const audioRef = useRef<Blob | null>(null); // kept so a failed upload can be sent again
   const requestRef = useRef<AbortController | null>(null);
   const aliveRef = useRef(true);
+  const stopWatchingRef = useRef(() => {});
 
   function changeStatus(next: RecorderStatus) {
     setStatus(next);
@@ -72,6 +75,7 @@ export function useRecorder({ question, onAnswer, onStatusChange }: Options) {
       aliveRef.current = false;
       recordingRef.current = false;
       recognitionRef.current?.abort();
+      stopWatchingRef.current();
       requestRef.current?.abort();
       const recorder = recorderRef.current;
       if (recorder) {
@@ -154,6 +158,8 @@ export function useRecorder({ question, onAnswer, onStatusChange }: Options) {
       recorder.onstop = () => {
         recordingRef.current = false;
         recognitionRef.current?.stop();
+        stopWatchingRef.current();
+        setQuiet(false);
         stream.getTracks().forEach((t) => t.stop());
         setInterim("");
         audioRef.current = new Blob(chunks, { type: recorder.mimeType || chunks[0]?.type || "audio/webm" });
@@ -165,6 +171,8 @@ export function useRecorder({ question, onAnswer, onStatusChange }: Options) {
       recorder.start();
       recordingRef.current = true;
       changeStatus("recording");
+      setQuiet(false);
+      stopWatchingRef.current = watchForSound(stream, setQuiet);
       startCaptions();
     } catch (error) {
       if (!aliveRef.current) return;
@@ -222,6 +230,7 @@ export function useRecorder({ question, onAnswer, onStatusChange }: Options) {
     status,
     seconds,
     captions,
+    quiet,
     live,
     interim,
     error: errorMsg,

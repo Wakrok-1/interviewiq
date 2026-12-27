@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import AnswerStage from "@/components/AnswerStage";
 import MarkedAnswer from "@/components/MarkedAnswer";
 import PenScore from "@/components/PenScore";
-import Results, { OnCamera } from "@/components/Results";
+import Results from "@/components/Results";
 import SiteHeader from "@/components/SiteHeader";
 import { useBodyReport } from "@/hooks/use-body-report";
 import { useRecorder } from "@/hooks/use-recorder";
@@ -135,13 +135,14 @@ export default function InterviewPage() {
             </div>
 
             <div className="mt-8 lg:mt-2">
-              {feedback && score && <Results feedback={feedback} score={score} speech={answer.speech} />}
-              {feedback && answer.body && <div className="mt-6"><OnCamera body={answer.body} cameraOff={cameraOff} /></div>}
               {(feedback || feedbackError || tooShort) && (
-                <div className="mt-8 flex flex-col items-stretch gap-1 sm:flex-row sm:items-center sm:gap-6 lg:flex-col lg:items-stretch lg:gap-1">
+                <div className="mb-8 flex flex-col items-stretch gap-1 sm:flex-row sm:items-center sm:gap-6 lg:flex-col lg:items-stretch lg:gap-1">
                   <button onClick={tryAgain} className="btn btn-ink">Answer it again</button>
                   <button onClick={nextQuestion} className="link justify-center">Next question</button>
                 </div>
+              )}
+              {feedback && score && (
+                <Results feedback={feedback} score={score} speech={answer.speech} body={answer.body} cameraOff={cameraOff} />
               )}
             </div>
           </div>
