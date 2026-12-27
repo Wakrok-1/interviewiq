@@ -38,8 +38,8 @@ const PHRASES = [["you", "know"], ["i", "mean"], ["kind", "of"], ["like"], ["bas
 // Said twice on purpose, or correct English
 const FINE_TWICE = new Set(["very", "really", "no", "yes", "had", "that", "so", "many", "much", "long"]);
 
-const plain = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}']/gu, "");
-const endsSentence = (s: string) => /[.!?…]["”']?$/.test(s);
+export const plain = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}']/gu, "");
+export const endsSentence = (s: string) => /[.!?…]["”']?$/.test(s);
 const endsPart = (s: string) => /[,;:.!?…–—-]["”']?$/.test(s);
 
 /** Whisper's timed words can come without punctuation, so take it from the full text. */

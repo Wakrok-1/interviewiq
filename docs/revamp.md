@@ -6,7 +6,7 @@ Every step has its own branch and tests. Nothing is merged until Raimi says so.
 1. Fix and protect: `feature/fix-and-protect`
 2. Honest scores: `feature/honest-scores` (built on step 1)
 3. Real interview: a role or job ad, five questions, one report
-4. New design, after choosing between two or three directions
+4. New design: `feature/red-pen` (built on step 2)
 5. History and progress (needs a new Supabase table)
 
 ## Step 1: fix and protect
@@ -29,7 +29,7 @@ Every step has its own branch and tests. Nothing is merged until Raimi says so.
 - Repeats are found in Whisper's word-for-word reading. The old way compared two transcripts, so a misheard
   word counted as a stutter.
 - When the word-for-word reading does not match the clean one, fluency is left out instead of guessed.
-- STAR is 25 points for each part found. The overall score is added up in code with the old weights.
+- STAR (called "Structure" on the page) is 25 points for each part found. The overall score is added up in code with the old weights.
 - Eye contact and posture cover the whole answer and stop when the recording stops.
 - Eye contact now needs the head to face the camera, and compares eyelids with the person's own normal.
 
@@ -37,3 +37,20 @@ Every step has its own branch and tests. Nothing is merged until Raimi says so.
 - Real Groq answers and real Whisper word times (no key in the test environment)
 - The eye contact and posture limits on a real face
 - Recording on a real iPhone
+
+## Step 4: the Red pen design
+Done before step 3, so the new screens of step 3 are built once. The old app is kept in the `legacy` branch.
+
+- Idea: your answer comes back like a paper marked by a teacher. Fillers are circled, repeats are crossed out,
+  silences are written in, and situation, task, action and result stand in the margin.
+- Chosen by Raimi from three directions (Red pen, Word shapes, Watch it back).
+- Colours in `app/globals.css`: white, ink `#1b2140`, red `#b5122b` for the pen and the main action only.
+- Type: Literata for everything, Nanum Pen Script only for what the pen writes. Both are bundled.
+- No cards, no shadows, no icons except the "camera off" one. Lines separate things.
+- Motion: only the pen, drawing marks one after the other. Off with reduced motion.
+- After "I'm done" the answer is marked straight away. The old Submit and Clear buttons are gone.
+- The AI labels numbered sentences with STAR parts (`sentenceParts`). `lib/sentences.ts` matches them to the
+  word-for-word text, so the margin can never disagree with the structure score.
+
+### Later
+- Tap a red mark to replay that moment (idea from the Watch it back direction)

@@ -64,6 +64,15 @@ export function readPosture(pose: Point[] | undefined, face: Point[] | undefined
   return Math.abs(a.x - b.x) > 0.15 && face[NOSE_TIP].y - (a.y + b.y) / 2 < 0.15 ? "good" : "poor";
 }
 
+/** One line of advice from the last few checks. */
+export function hintFor(recent: BodyMetrics[]): string {
+  const faces = recent.filter((m) => m.eyeContact !== null);
+  if (faces.length < recent.length / 2) return "Move your face into the picture";
+  if (faces.filter((m) => m.eyeContact).length < faces.length / 2) return "Look at the camera";
+  const poor = recent.filter((m) => m.posture === "poor").length;
+  return poor > recent.length / 2 ? "Sit up straight" : "Good, keep looking here";
+}
+
 export interface BodyReport {
   /** Percent of the answer, or null when it was seen too little to say */
   eyeContact: number | null;

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import SiteHeader from "@/components/SiteHeader";
 
 const sections = [
   {
@@ -21,14 +21,14 @@ const sections = [
     details: [
       "Answers the question: 0 to 100",
       "Grammar and clarity: 0 to 100",
-      "STAR structure, for questions about past experience: 25 points each for situation, task, action and result",
+      "Structure, for questions about past experience: 25 points each for situation, task, action and result, often called STAR. Each part is written next to the sentence where it was found",
     ],
   },
   {
     title: "Fluency",
     tech: "Measured from the time of every word",
     description:
-      "Fluency is counted, not guessed by the AI. Fillers, repeated words and long pauses are marked in your answer where they happened.",
+      "Fluency is counted, not guessed by the AI. Fillers are circled, repeated words are crossed out, and long silences are written in with their length.",
     details: [
       'Sounds such as "um" and "uh" always count as fillers',
       'Words such as "like" and "you know" only count when they stand apart, as in "it was, like, hard"',
@@ -62,7 +62,7 @@ const sections = [
     description:
       "The app adds up the parts you see, always in the same way. Looking at the camera and posture are shown separately and do not change the score.",
     details: [
-      "Questions about past experience: STAR 40%, answers the question 30%, grammar 15%, fluency 15%",
+      "Questions about past experience: structure 40%, answers the question 30%, grammar 15%, fluency 15%",
       "Other questions: answers the question 50%, grammar 25%, fluency 25%",
       "If fluency could not be measured, the other parts share its weight",
     ],
@@ -71,66 +71,39 @@ const sections = [
 
 export default function HowItWorksPage() {
   return (
-    <div className="min-h-screen bg-gray-950 text-white">
-      <header className="border-b border-gray-800 px-6 py-4 flex items-center justify-between">
-        <Link href="/" className="text-xl font-bold">
-          Interview<span className="text-blue-400">IQ</span>
-        </Link>
-        <Link
-          href="/"
-          className="flex items-center gap-1 text-sm text-gray-400 hover:text-white transition-colors"
-        >
-          <ArrowLeft size={16} />
-          Back
-        </Link>
-      </header>
-
-      <div className="max-w-3xl mx-auto px-4 py-12 space-y-12">
-        <div>
-          <h1 className="text-3xl font-bold mb-3">How It Works</h1>
-          <p className="text-gray-400 leading-relaxed">
-            What is measured, how the score is added up, and where it can be wrong.
-          </p>
-        </div>
+    <>
+      <SiteHeader />
+      <main className="mx-auto max-w-5xl px-5 pb-16 pt-8 sm:px-8 sm:pt-14">
+        <h1 className="text-[2.1rem] font-semibold leading-tight tracking-[-0.01em] sm:text-[2.6rem]">How it is scored</h1>
+        <p className="mt-3 max-w-2xl text-lg">
+          What is measured, how the score is added up, and where it can be wrong.
+        </p>
 
         {sections.map((section) => (
-          <div key={section.title} className="space-y-4">
-            <div className="flex items-center gap-3">
-              <div>
-                <h2 className="text-xl font-bold">{section.title}</h2>
-                <span className="text-xs text-blue-400 font-mono">{section.tech}</span>
-              </div>
+          <section key={section.title} className="mt-10 grid gap-x-12 gap-y-3 border-t border-line pt-6 md:grid-cols-[16rem_minmax(0,1fr)]">
+            <div>
+              <h2 className="text-xl font-semibold leading-snug">{section.title}</h2>
+              <p className="mt-1 text-soft">{section.tech}</p>
             </div>
-
-            <p className="text-gray-300 leading-relaxed text-sm">{section.description}</p>
-
-            <ul className="space-y-2">
-              {section.details.map((d, i) => (
-                <li key={i} className="flex gap-2 text-sm text-gray-400">
-                  <span className="text-blue-400 mt-0.5 shrink-0">→</span>
-                  {d}
-                </li>
-              ))}
-            </ul>
-
-            <div className="border-b border-gray-800" />
-          </div>
+            <div className="max-w-2xl">
+              <p>{section.description}</p>
+              <ul className="mt-3 list-disc space-y-2 pl-5 marker:text-red">
+                {section.details.map((detail) => <li key={detail}>{detail}</li>)}
+              </ul>
+            </div>
+          </section>
         ))}
 
-        <div className="bg-gray-900 border border-gray-800 rounded-xl p-5 text-sm text-gray-400 space-y-2">
-          <p className="text-white font-semibold text-base">Privacy</p>
-          <p>Your camera picture stays in your browser and is never uploaded. The sound of your answer is sent to Groq to be written down, and the text is sent to Groq for feedback. InterviewIQ does not store either one.</p>
-        </div>
+        <section className="mt-10 grid gap-x-12 gap-y-3 border-t border-line pt-6 md:grid-cols-[16rem_minmax(0,1fr)]">
+          <h2 className="text-xl font-semibold leading-snug">Your privacy</h2>
+          <p className="max-w-2xl">
+            Your camera picture stays in your browser and is never uploaded. The sound of your answer is sent to Groq to
+            be written down, and the text is sent to Groq for feedback. InterviewIQ does not store either one.
+          </p>
+        </section>
 
-        <div className="text-center">
-          <Link
-            href="/interview"
-            className="inline-block bg-blue-500 hover:bg-blue-600 text-white font-semibold px-8 py-3 rounded-xl transition-colors"
-          >
-            Start Practicing
-          </Link>
-        </div>
-      </div>
-    </div>
+        <Link href="/interview" className="btn btn-red mt-12">Start practising</Link>
+      </main>
+    </>
   );
 }

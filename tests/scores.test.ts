@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { BodyTally, eyeOpenness, looksAtCamera, median, readPosture, type Point } from "@/lib/body";
-import type { AIFeedback } from "@/lib/feedback";
+import { BodyTally, eyeOpenness, hintFor, looksAtCamera, median, readPosture, type Point } from "@/lib/body";
+import type { AIFeedback, StarKey } from "@/lib/feedback";
 import { totalScore } from "@/lib/score";
+import { marginRows, splitSentences } from "@/lib/sentences";
 import { analyseSpeech } from "@/lib/speech";
 
 /** Each word takes 0.3 s with 0.1 s between. "[2]" adds 2 seconds of silence. */
@@ -73,8 +74,8 @@ describe("fluency", () => {
 });
 
 describe("overall score", () => {
-  const base: AIFeedback = { isBehavioral: false, relevanceScore: 80, grammarScore: 60, starComponents: null, strengths: [], improvements: [], tip: "" };
-  const star = { ...base, isBehavioral: true, starComponents: { situation: true, task: true, action: true, result: false } };
+  const base: AIFeedback = { isBehavioral: false, relevanceScore: 80, grammarScore: 60, sentenceParts: null, strengths: [], improvements: [], tip: "" };
+  const star = { ...base, isBehavioral: true, sentenceParts: [["situation"], ["task", "action"]] as StarKey[][] };
   it("adds up what is shown", () => {
     expect(totalScore(base, 100).overall).toBe(80); // 80*50% + 60*25% + 100*25%
     expect(totalScore(star, 100).overall).toBe(78); // 75*40% + 80*30% + 60*15% + 100*15%
@@ -84,6 +85,32 @@ describe("overall score", () => {
     expect(r.overall).toBe(73);
     expect(r.parts.map((p) => p.weight)).toEqual([67, 33]);
   });
+});
+
+describe("labels in the margin", () => {
+  const rows = (line: string, clean: string, parts: StarKey[][]) =>
+    marginRows(say(line).tokens, clean, parts).map((r) => [r.labels.join(), r.tokens.map((t) => t.text).join(" ")]);
+  it("splits sentences, but not numbers and names", () =>
+    expect(splitSentences("We used Node.js 3.5 daily. It worked! Really")).toEqual(["We used Node.js 3.5 daily.", "It worked!", "Really"]));
+  it("puts each part at its own sentence, with the um before it", () =>
+    expect(rows("The the reports were late. Um, I I was asked to fix it. So I built a tool.",
+      "The reports were late. I was asked to fix it. So I built a tool.", [["situation"], ["task"], ["action"]])).toEqual([
+      ["situation", "The the reports were late."], ["task", "Um, I I was asked to fix it."], ["action", "So I built a tool."]]));
+  it("joins neighbours with the same part and leaves unlabelled sentences where they are", () =>
+    expect(rows("Hello there. We were late. Very late. I fixed it.", "Hello there. We were late. Very late. I fixed it.",
+      [[], ["situation"], ["situation"], ["action", "result"]])).toEqual([
+      ["", "Hello there."], ["situation", "We were late. Very late."], ["action,result", "I fixed it."]]));
+  it("does not write a part again while it goes on", () =>
+    expect(rows("I was asked, so I talked. Then I built it.", "I was asked, so I talked. Then I built it.", [["task", "action"], ["action"]])).toEqual([
+      ["task,action", "I was asked, so I talked. Then I built it."]]));
+  it("never loses a word when the two readings differ", () => {
+    const line = "We let a team of 4. Then it broke and and we fixed it.";
+    const r = marginRows(say(line).tokens, "We led a team of four. Then, it broke. We fixed it.", [["situation"], ["task"], ["action"]]);
+    expect(r.flatMap((x) => x.tokens.map((t) => t.text)).join(" ")).toBe(line);
+    expect(r.map((x) => x.labels.join())).toEqual(["situation", "task", "action"]);
+  });
+  it("keeps a label whose sentence cannot be found", () =>
+    expect(rows("We were late.", "We were late. Bananas everywhere.", [["situation"], ["result"]])).toEqual([["situation,result", "We were late."]]));
 });
 
 describe("body language", () => {
@@ -108,6 +135,14 @@ describe("body language", () => {
     expect(median([3, 1, 2])).toBe(2);
   });
   it("knows when it sees nothing", () => expect(readPosture(undefined, undefined)).toBeNull());
+  it("gives one calm piece of advice", () => {
+    const many = (m: object) => Array(15).fill({ eyeContact: true, posture: "good", ...m });
+    expect(hintFor(many({}))).toMatch("Good");
+    expect(hintFor([...many({}).slice(3), ...many({ eyeContact: false }).slice(12)])).toMatch("Good");
+    expect(hintFor(many({ eyeContact: false }))).toBe("Look at the camera");
+    expect(hintFor(many({ eyeContact: null }))).toBe("Move your face into the picture");
+    expect(hintFor(many({ posture: "poor" }))).toBe("Sit up straight");
+  });
   it("reports the whole answer, not the last moment", () => {
     const t = new BodyTally();
     for (let i = 0; i < 100; i++) t.add({ eyeContact: i < 80, posture: i % 2 ? "good" : "poor" });

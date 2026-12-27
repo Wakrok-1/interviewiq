@@ -1,21 +1,17 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Mic, Square } from "lucide-react";
 import { MAX_ANSWER_SECONDS } from "@/lib/audio";
 import { analyseSpeech, type SpeechReport } from "@/lib/speech";
 
 /** "failed" means the recording exists but could not be sent yet. */
 export type RecorderStatus = "idle" | "starting" | "recording" | "transcribing" | "failed";
 
-interface Props {
-  onStart: () => void;
-  onTranscript: (text: string) => void;
+interface Options {
+  question: string;
   /** The report is null when the speech could not be measured */
-  onFinalTranscript: (text: string, report: SpeechReport | null) => void;
+  onAnswer: (transcript: string, report: SpeechReport | null) => void;
   onStatusChange: (status: RecorderStatus) => void;
-  hasAnswer: boolean;
-  question?: string;
 }
 
 // The parts of the browser's speech recognition that are used here
@@ -38,10 +34,6 @@ declare global {
   }
 }
 
-function clock(total: number) {
-  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
-}
-
 function microphoneMessage(error: unknown): string {
   const name = error instanceof Error ? error.name : "";
   if (name === "NotAllowedError") {
@@ -52,17 +44,12 @@ function microphoneMessage(error: unknown): string {
   return "This browser cannot record sound. Try the newest Chrome, Safari, Edge or Firefox.";
 }
 
-export default function SpeechRecorder({
-  onStart,
-  onTranscript,
-  onFinalTranscript,
-  onStatusChange,
-  hasAnswer,
-  question,
-}: Props) {
+/** Records one answer, shows live captions where possible, and gets it written down. */
+export function useRecorder({ question, onAnswer, onStatusChange }: Options) {
   const [status, setStatus] = useState<RecorderStatus>("idle");
   const [captions, setCaptions] = useState(true);
-  const [interim, setInterim] = useState("");
+  const [live, setLive] = useState(""); // finished live captions
+  const [interim, setInterim] = useState(""); // the words being heard now
   const [seconds, setSeconds] = useState(0);
   const [errorMsg, setErrorMsg] = useState("");
 
@@ -128,7 +115,7 @@ export default function SpeechRecorder({
         else interimText += text;
       }
       if (finalText) {
-        onTranscript(finalText);
+        setLive((old) => (old ? `${old} ${finalText.trim()}` : finalText.trim()));
         setInterim("");
       } else {
         setInterim(interimText);
@@ -174,7 +161,7 @@ export default function SpeechRecorder({
       };
       recorderRef.current = recorder;
       setSeconds(0);
-      onStart();
+      setLive("");
       recorder.start();
       recordingRef.current = true;
       changeStatus("recording");
@@ -205,10 +192,10 @@ export default function SpeechRecorder({
       audioRef.current = null;
       changeStatus("idle");
       if (!data.transcript) {
-        setErrorMsg("No speech was heard. Check your microphone and record again.");
+        setErrorMsg("No speech was heard. Check your microphone and try again.");
         return;
       }
-      onFinalTranscript(
+      onAnswer(
         data.transcript,
         analyseSpeech(data.words, typeof data.verbatim === "string" ? data.verbatim : "", data.transcript)
       );
@@ -223,52 +210,24 @@ export default function SpeechRecorder({
     }
   }
 
-  const recording = status === "recording";
-  const busy = status === "starting" || status === "transcribing";
+  /** Forget this answer, ready for the next one */
+  function reset() {
+    audioRef.current = null;
+    setLive("");
+    setErrorMsg("");
+    changeStatus("idle");
+  }
 
-  return (
-    <div className="flex flex-col items-center gap-3">
-      <button
-        onClick={() => (recording ? recorderRef.current?.stop() : start())}
-        disabled={busy}
-        className={`flex items-center gap-2 px-6 py-3 rounded-full font-semibold text-sm transition-colors disabled:opacity-60 text-white ${
-          recording ? "bg-red-700 hover:bg-red-800" : "bg-blue-600 hover:bg-blue-700"
-        }`}
-      >
-        {recording ? <Square size={16} aria-hidden /> : <Mic size={16} aria-hidden />}
-        {recording
-          ? "Stop recording"
-          : status === "transcribing"
-            ? "Writing down your answer..."
-            : status === "starting"
-              ? "Starting microphone..."
-              : hasAnswer
-                ? "Record again"
-                : "Start recording"}
-      </button>
-
-      {recording && (
-        <p className="text-sm text-gray-300 tabular-nums">
-          {clock(seconds)} of {clock(MAX_ANSWER_SECONDS)}
-          {!captions && ". Your words appear when you stop."}
-        </p>
-      )}
-
-      <div role="alert" className="text-center">
-        {errorMsg && <p className="text-red-300 text-sm max-w-sm">{errorMsg}</p>}
-      </div>
-      {status === "failed" && (
-        <button
-          onClick={transcribe}
-          className="px-5 py-2.5 rounded-lg text-sm font-semibold border border-gray-600 hover:border-gray-400 transition-colors"
-        >
-          Send the recording again
-        </button>
-      )}
-
-      {interim && (
-        <p className="text-gray-300 text-sm italic text-center max-w-md">&ldquo;{interim}&rdquo;</p>
-      )}
-    </div>
-  );
+  return {
+    status,
+    seconds,
+    captions,
+    live,
+    interim,
+    error: errorMsg,
+    start,
+    stop: () => recorderRef.current?.stop(),
+    sendAgain: transcribe,
+    reset,
+  };
 }

@@ -1,59 +1,43 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import Link from "next/link";
-import { ChevronRight, RotateCcw, Settings } from "lucide-react";
 import CameraFeed from "@/components/CameraFeed";
-import SpeechRecorder, { type RecorderStatus } from "@/components/SpeechRecorder";
-import FeedbackPanel from "@/components/FeedbackPanel";
+import MarkedAnswer from "@/components/MarkedAnswer";
+import PenScore from "@/components/PenScore";
+import Results from "@/components/Results";
+import SiteHeader from "@/components/SiteHeader";
+import { useRecorder, type RecorderStatus } from "@/hooks/use-recorder";
+import { MAX_ANSWER_SECONDS } from "@/lib/audio";
 import { BodyTally, type BodyMetrics, type BodyReport } from "@/lib/body";
-import { parseFeedback, type AIFeedback } from "@/lib/feedback";
+import { isFeedback, type AIFeedback } from "@/lib/feedback";
+import { DEFAULT_QUESTIONS, randomQuestion } from "@/lib/questions";
+import { totalScore } from "@/lib/score";
 import type { SpeechReport } from "@/lib/speech";
 import { createClient } from "@/lib/supabase";
 
-const DEFAULT_QUESTIONS = [
-  "Tell me about yourself.",
-  "What is your greatest strength?",
-  "What is your greatest weakness?",
-  "Describe a challenge you faced at work and how you overcame it.",
-  "Where do you see yourself in 5 years?",
-  "Why do you want to work here?",
-  "Tell me about a time you worked in a team.",
-  "Describe a situation where you showed leadership.",
-  "How do you prioritize tasks when you have multiple deadlines?",
-  "How do you handle receiving critical feedback?",
-  "Tell me about a project you are proud of.",
-  "What motivates you in your work?",
-  "How do you approach learning a new technology?",
-  "Describe a time you failed and what you learned from it.",
-];
-
-function randomFrom(pool: string[], exclude?: string) {
-  const filtered = pool.filter((q) => q !== exclude);
-  return filtered[Math.floor(Math.random() * filtered.length)];
+interface Answer {
+  transcript: string;
+  speech: SpeechReport | null;
 }
 
-const UNSEEN: BodyMetrics = { eyeContact: null, posture: null };
+const clock = (total: number) => `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
 
 export default function InterviewPage() {
   const [question, setQuestion] = useState("");
-  const [transcript, setTranscript] = useState("");
-  const [submitted, setSubmitted] = useState(false);
-  const [recorder, setRecorder] = useState<RecorderStatus>("idle");
-  const [metrics, setMetrics] = useState<BodyMetrics>(UNSEEN);
-  const [questionIndex, setQuestionIndex] = useState(1);
-  const [aiFeedback, setAiFeedback] = useState<AIFeedback | null>(null);
-  const [analyzing, setAnalyzing] = useState(false);
+  const [number, setNumber] = useState(1);
+  const [pool, setPool] = useState<string[]>(DEFAULT_QUESTIONS);
+  const [answer, setAnswer] = useState<Answer | null>(null); // set once the recording is written down
+  const [feedback, setFeedback] = useState<AIFeedback | null>(null);
   const [feedbackError, setFeedbackError] = useState("");
-  const [speech, setSpeech] = useState<SpeechReport | null>(null);
   const [body, setBody] = useState<BodyReport | null>(null);
+  const [cameraNote, setCameraNote] = useState("Starting your camera...");
   const tallyRef = useRef<BodyTally | null>(null); // only set while recording
-  const [allQuestions, setAllQuestions] = useState<string[]>(DEFAULT_QUESTIONS);
+  const headingRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     // Picked after loading, so the server and the browser show the same first page
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setQuestion(randomFrom(DEFAULT_QUESTIONS));
+    setQuestion(randomQuestion(DEFAULT_QUESTIONS));
 
     // Signed in: add your own questions for the next picks, without
     // changing the question you may already be answering
@@ -61,23 +45,13 @@ export default function InterviewPage() {
     supabase.auth.getUser().then(async ({ data }) => {
       if (!data.user) return;
       const { data: rows } = await supabase.from("custom_questions").select("question");
-      if (rows?.length) {
-        setAllQuestions([...DEFAULT_QUESTIONS, ...rows.map((r: { question: string }) => r.question)]);
-      }
+      if (rows?.length) setPool([...DEFAULT_QUESTIONS, ...rows.map((r: { question: string }) => r.question)]);
     }).catch(() => { /* the built-in questions still work */ });
   }, []);
 
-  const handleTranscript = useCallback((text: string) => {
-    setTranscript((prev) => (prev ? prev + " " + text : text));
-  }, []);
-
-  const handleMetrics = useCallback((m: BodyMetrics) => {
-    tallyRef.current?.add(m);
-    setMetrics((old) => (old.eyeContact === m.eyeContact && old.posture === m.posture ? old : m));
-  }, []);
+  const handleMetrics = useCallback((m: BodyMetrics) => tallyRef.current?.add(m), []);
 
   function handleStatus(status: RecorderStatus) {
-    setRecorder(status);
     if (status === "recording") tallyRef.current = new BodyTally();
     else if (tallyRef.current) {
       setBody(tallyRef.current.report());
@@ -85,10 +59,7 @@ export default function InterviewPage() {
     }
   }
 
-  async function submitAnswer() {
-    if (!transcript.trim()) return;
-    setSubmitted(true);
-    setAnalyzing(true);
+  async function markAnswer(transcript: string) {
     setFeedbackError("");
     try {
       const res = await fetch("/api/analyze", {
@@ -97,190 +68,171 @@ export default function InterviewPage() {
         body: JSON.stringify({ question, transcript }),
       });
       const data = await res.json().catch(() => null);
-      const feedback = res.ok ? parseFeedback(data) : null;
-      if (feedback) setAiFeedback(feedback);
+      if (res.ok && isFeedback(data)) setFeedback(data);
       else setFeedbackError(data?.error ?? "The feedback did not load. Try again.");
     } catch {
       setFeedbackError("No connection. Check your internet and try again.");
-    } finally {
-      setAnalyzing(false);
     }
   }
 
-  function resetAnswer() {
-    setTranscript("");
-    setSubmitted(false);
-    setAiFeedback(null);
+  function handleAnswer(transcript: string, speech: SpeechReport | null) {
+    setAnswer({ transcript, speech });
+    window.scrollTo({ top: 0 });
+    headingRef.current?.focus({ preventScroll: true });
+    markAnswer(transcript);
+  }
+
+  const recorder = useRecorder({ question, onAnswer: handleAnswer, onStatusChange: handleStatus });
+
+  function tryAgain() {
+    recorder.reset();
+    setAnswer(null);
+    setFeedback(null);
     setFeedbackError("");
-    setSpeech(null);
     setBody(null);
+    window.scrollTo({ top: 0 });
   }
 
   function nextQuestion() {
-    resetAnswer();
-    setRecorder("idle");
-    setQuestion(randomFrom(allQuestions, question));
-    setQuestionIndex((n) => n + 1);
+    if (answer) setNumber((n) => n + 1);
+    tryAgain();
+    setQuestion(randomQuestion(pool, question));
   }
 
-  const recording = recorder === "recording";
-  // A failed upload still leaves the live captions to submit
-  const canSubmit = !!transcript.trim() && (recorder === "idle" || recorder === "failed");
+  if (answer) {
+    const score = feedback && totalScore(feedback, answer.speech?.fluency ?? null);
+    return (
+      <>
+        <SiteHeader />
+        <main className="mx-auto max-w-5xl px-5 pb-12 pt-6 sm:px-8 sm:pt-12">
+          <div className="gap-x-16 lg:grid lg:grid-cols-[minmax(0,1fr)_18rem]">
+            <div>
+              <div className={`flex items-start justify-between gap-5 ${feedback ? "marking" : ""}`}>
+                <h1
+                  ref={headingRef}
+                  tabIndex={-1}
+                  className="max-w-xl pt-2 text-lg font-semibold leading-snug outline-none sm:text-2xl"
+                >
+                  {question}
+                </h1>
+                {score && <PenScore score={score.overall} />}
+              </div>
+
+              <div role="status">
+                {!feedback && !feedbackError && (
+                  <p className="mt-5 font-pen text-[1.85rem] leading-8 text-red">Marking your answer...</p>
+                )}
+              </div>
+              {feedbackError && (
+                <div role="alert" className="mt-5 border-y border-red py-4">
+                  <p>{feedbackError} Your answer is still here.</p>
+                  <button onClick={() => markAnswer(answer.transcript)} className="btn btn-red mt-3">
+                    Mark it again
+                  </button>
+                </div>
+              )}
+
+              <div className="mt-6 max-w-2xl sm:mt-9">
+                <MarkedAnswer
+                  key={feedback ? "marked" : "plain"}
+                  transcript={answer.transcript}
+                  speech={feedback ? answer.speech : null}
+                  parts={feedback?.sentenceParts ?? null}
+                  notes={feedback?.improvements ?? []}
+                  animate
+                />
+              </div>
+            </div>
+
+            <div className="mt-8 lg:mt-2">
+              {feedback && score && <Results feedback={feedback} score={score} speech={answer.speech} body={body} />}
+              {(feedback || feedbackError) && (
+                <div className="mt-8 flex flex-col items-stretch gap-1 sm:flex-row sm:items-center sm:gap-6 lg:flex-col lg:items-stretch lg:gap-1">
+                  <button onClick={tryAgain} className="btn btn-ink">Answer it again</button>
+                  <button onClick={nextQuestion} className="link justify-center">Next question</button>
+                </div>
+              )}
+            </div>
+          </div>
+        </main>
+      </>
+    );
+  }
+
+  const { status } = recorder;
+  const recording = status === "recording";
+  const waiting = status === "starting" || status === "transcribing";
+  const words = [recorder.live, recorder.interim].filter(Boolean).join(" ");
 
   return (
-    <div className="min-h-screen bg-gray-950 text-white flex flex-col">
-      {/* Header */}
-      <header className="border-b border-gray-800 px-6 py-3.5 flex items-center justify-between shrink-0">
-        <Link href="/" className="text-lg font-bold">
-          Interview<span className="text-blue-400">IQ</span>
-        </Link>
-        <div className="flex items-center gap-5">
-          <Link
-            href="/questions"
-            className="flex items-center gap-1.5 text-sm text-gray-400 hover:text-white transition-colors"
-          >
-            <Settings size={14} />
-            Questions
-          </Link>
-          <span className="text-xs text-gray-300 bg-gray-800 px-2.5 py-1 rounded-full">
-            Question #{questionIndex}
-          </span>
-        </div>
-      </header>
-
-      {/* Main layout */}
-      <div className="flex-1 max-w-7xl w-full mx-auto px-4 lg:px-8 py-6 grid grid-cols-1 lg:grid-cols-[5fr_7fr] gap-6 items-stretch">
-
-        {/* Left: Camera fills column height, metrics + tip at bottom */}
-        <div className="flex flex-col gap-3">
+    <div className="flex min-h-dvh flex-col">
+      <SiteHeader />
+      <main className="mx-auto w-full max-w-5xl flex-1 px-5 pb-8 pt-4 sm:px-8 sm:pt-12">
+        <div className="grid grid-cols-[minmax(0,1fr)_6.5rem] gap-x-5 sm:grid-cols-[minmax(0,1fr)_15rem] sm:gap-x-12 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-x-16">
+          <div className="pt-1 text-soft">
+            <p>Question {number}</p>
+            <p>{cameraNote}</p>
+          </div>
           <CameraFeed
             onMetrics={handleMetrics}
-            className="relative rounded-xl overflow-hidden bg-gray-900 w-full flex-1 min-h-[240px]"
+            onNote={setCameraNote}
+            className="col-start-2 row-start-1 aspect-[4/5] self-start sm:row-span-2"
           />
-
-          {/* Live hints, only while they can still help */}
-          {!submitted && (
-            <div className="grid grid-cols-2 gap-2">
-              {[
-                metrics.eyeContact === null ? "Eyes not in view" : metrics.eyeContact ? "Looking at the camera" : "Look at the camera",
-                metrics.posture === null ? "Posture not in view" : metrics.posture === "good" ? "Sitting well" : "Sit up straight",
-              ].map((text, i) => {
-                const good = i === 0 ? metrics.eyeContact : metrics.posture === "good";
-                const unseen = i === 0 ? metrics.eyeContact === null : metrics.posture === null;
-                return (
-                  <p
-                    key={i}
-                    className={`rounded-lg px-3 py-2 text-sm font-medium text-center border ${
-                      unseen
-                        ? "bg-gray-900 border-gray-700 text-gray-300"
-                        : good
-                          ? "bg-green-950 border-green-800 text-green-300"
-                          : "bg-yellow-950 border-yellow-800 text-yellow-300"
-                    }`}
-                  >
-                    {text}
-                  </p>
-                );
-              })}
-            </div>
-          )}
-
-          {/* Tip — sits at the bottom, same level as Submit Answer */}
-          {!submitted && (
-            <p className="text-sm text-gray-300 text-center px-2">
-              Speak clearly and look at the camera throughout your answer.
-            </p>
-          )}
-        </div>
-
-        {/* Right: Question + Answer + Feedback */}
-        <div className="flex flex-col gap-4">
-
-          {/* Question card */}
-          <div className="bg-gray-900 rounded-xl p-5 border border-gray-800">
-            <p className="text-xs text-blue-400 font-semibold uppercase tracking-widest mb-2.5">
-              Interview Question
-            </p>
-            <p className="text-xl font-semibold text-white leading-snug">{question}</p>
+          <div className="col-span-2 mt-7 sm:col-span-1 sm:col-start-1 sm:mt-4">
+            <h1 className="min-h-[2.6em] text-balance text-[1.95rem] font-semibold leading-[1.28] tracking-[-0.01em] sm:text-[2.6rem] sm:leading-[1.2]">
+              {question}
+            </h1>
+            {status === "idle" && (
+              <button onClick={nextQuestion} className="link mt-2">Give me another question</button>
+            )}
+            {(recording || words) && (
+              <p className="mt-7 border-t border-ink pt-5 text-xl leading-9 [overflow-wrap:anywhere]">
+                {words || (recorder.captions ? "Start talking." : "Start talking. Your words appear when you are done.")}
+                {recording && <span aria-hidden className="ml-1 inline-block h-6 w-0.5 bg-red align-[-5px]" />}
+              </p>
+            )}
           </div>
+        </div>
+      </main>
 
-          {/* Recording phase */}
-          {!submitted && (
-            <div className="flex flex-col gap-4 flex-1">
-              {/* Transcript box — grows to fill available space */}
-              <div className="bg-gray-900 rounded-xl border border-gray-800 overflow-hidden flex flex-col flex-1">
-                <div className="px-4 pt-3 pb-1 border-b border-gray-800/60 shrink-0">
-                  <p className="text-xs text-gray-500 font-medium">Your answer</p>
-                </div>
-                <div className="px-4 py-3 flex-1 overflow-y-auto min-h-[120px]">
-                  {transcript ? (
-                    <p className="text-sm text-gray-200 leading-relaxed">{transcript}</p>
-                  ) : (
-                    <p className="text-sm text-gray-600 italic">
-                      {recording ? "Listening..." : "Press Start recording to begin"}
-                    </p>
-                  )}
-                </div>
+      <section aria-label="Recording" className="sticky bottom-0 border-t border-line bg-white">
+        <div className="mx-auto max-w-5xl px-5 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-8">
+          <div role="alert">
+            {recorder.error && <p className="mb-3 text-red">{recorder.error}</p>}
+          </div>
+          {status === "failed" ? (
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
+              <button onClick={recorder.sendAgain} className="btn btn-red">Send it again</button>
+              {recorder.live && (
+                <button onClick={() => handleAnswer(recorder.live, null)} className="link">Use the live text</button>
+              )}
+              <button onClick={tryAgain} className="link">Start over</button>
+            </div>
+          ) : (
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                {recording ? (
+                  <>
+                    <p className="text-[1.9rem] leading-none tabular-nums">{clock(recorder.seconds)}</p>
+                    <p className="mt-1 text-[0.95rem] text-soft">of {clock(MAX_ANSWER_SECONDS)}</p>
+                  </>
+                ) : (
+                  <p className="text-[0.95rem] leading-snug text-soft">
+                    {status === "transcribing" ? "Writing down your answer..." : "Answer out loud, up to 5 minutes"}
+                  </p>
+                )}
               </div>
-
-              {/* Controls */}
-              <div className="bg-gray-900 rounded-xl p-4 border border-gray-800 shrink-0">
-                <div className="flex flex-col items-center gap-4">
-                  <SpeechRecorder
-                    onTranscript={handleTranscript}
-                    onFinalTranscript={(text, report) => { setTranscript(text); setSpeech(report); }}
-                    onStatusChange={handleStatus}
-                    onStart={resetAnswer}
-                    hasAnswer={!!transcript}
-                    question={question}
-                  />
-                  <div className="flex gap-3">
-                    <button
-                      onClick={resetAnswer}
-                      disabled={!canSubmit}
-                      className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm text-gray-400 hover:text-white border border-gray-700 hover:border-gray-500 disabled:opacity-30 transition-colors"
-                    >
-                      <RotateCcw size={13} />
-                      Clear
-                    </button>
-                    <button
-                      onClick={submitAnswer}
-                      disabled={!canSubmit}
-                      className="flex items-center gap-1.5 px-6 py-2 rounded-lg text-sm font-semibold bg-blue-600 hover:bg-blue-700 disabled:opacity-30 transition-colors"
-                    >
-                      Submit Answer
-                      <ChevronRight size={15} />
-                    </button>
-                  </div>
-                </div>
-              </div>
+              <button
+                onClick={recording ? recorder.stop : recorder.start}
+                disabled={waiting}
+                className={`btn shrink-0 ${recording ? "btn-red" : "btn-ink"}`}
+              >
+                {recording ? "I'm done" : waiting ? "One moment" : "Start answering"}
+              </button>
             </div>
           )}
-
-          {/* Feedback phase */}
-          {submitted && (
-            <>
-              <FeedbackPanel
-                transcript={transcript}
-                body={body}
-                aiFeedback={aiFeedback}
-                analyzing={analyzing}
-                error={feedbackError}
-                onRetry={submitAnswer}
-                speech={speech}
-              />
-              <button
-                onClick={nextQuestion}
-                disabled={analyzing}
-                className="w-full flex items-center justify-center gap-2 py-3.5 rounded-xl font-semibold bg-blue-600 hover:bg-blue-700 disabled:opacity-50 transition-colors"
-              >
-                Next Question
-                <ChevronRight size={17} />
-              </button>
-            </>
-          )}
         </div>
-      </div>
+      </section>
     </div>
   );
 }

@@ -18,7 +18,7 @@ InterviewIQ simulates a real job interview and gives you instant, AI-driven feed
 **GPT-OSS 120B** on Groq judges the content of every answer:
 - **Relevance**: how directly the answer addresses the question
 - **Grammar and clarity**
-- **STAR**: which of situation, task, action and result are present, for behavioral questions
+- **STAR**: situation, task, action and result are written in the margin next to the sentence that covers them, for behavioral questions
 - Strengths, improvements and one tip
 
 The overall score is a fixed sum in code (`lib/score.ts`), not a number from the AI.
@@ -28,7 +28,7 @@ The overall score is a fixed sum in code (`lib/score.ts`), not a number from the
 - **Final transcript** from Groq Whisper large-v3, plus a word-for-word reading with word times
 
 ### Fluency, marked in your answer
-- Fillers, repeated words and long pauses are marked where they happened (`lib/speech.ts`)
+- Fillers are circled, repeated words are crossed out and long pauses are written in (`lib/speech.ts`)
 - "Like" or "you know" only count when they stand apart from the sentence
 - Pace in words per minute
 

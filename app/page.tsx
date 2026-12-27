@@ -1,55 +1,68 @@
 import Link from "next/link";
+import MarkedAnswer from "@/components/MarkedAnswer";
+import PenScore from "@/components/PenScore";
+import SiteHeader from "@/components/SiteHeader";
+import type { StarKey } from "@/lib/feedback";
+import type { SpeechReport, Token } from "@/lib/speech";
+
+const words = (text: string, extra: Partial<Token> = {}): Token[] =>
+  text.split(" ").map((word) => ({ text: word, ...extra }));
+
+const EXAMPLE = {
+  transcript:
+    "In my last project the reports were late every week. I was asked to fix it. So I talked to the team first. Then I built a small tool that checks the data every night.",
+  parts: [["situation"], ["task"], ["action"], ["action"]] satisfies StarKey[][] as StarKey[][],
+  tokens: [
+    ...words("In my last project"),
+    ...words("the", { mark: "repeat" }),
+    ...words("the reports were late every week."),
+    ...words("Um,", { mark: "filler" }),
+    ...words("I was asked to fix it. So I"),
+    ...words("talked", { pause: 1.7 }),
+    ...words("to the team first. Then I,"),
+    ...words("uh,", { mark: "filler" }),
+    ...words("built a small tool that checks the data every night."),
+  ],
+};
+const speech = { tokens: EXAMPLE.tokens } as SpeechReport;
 
 export default function Home() {
   return (
-    <main className="min-h-screen bg-gray-950 text-white flex flex-col items-center justify-center px-4">
-      <div className="max-w-2xl w-full text-center space-y-8">
+    <>
+      <SiteHeader />
+      <main className="mx-auto grid max-w-5xl gap-x-16 gap-y-14 px-5 pb-16 pt-10 sm:px-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:pt-20">
         <div>
-          <h1 className="text-5xl font-bold tracking-tight mb-3">
-            Interview<span className="text-blue-400">IQ</span>
+          <h1 className="text-balance text-[2.35rem] font-semibold leading-[1.15] tracking-[-0.015em] sm:text-[3.2rem]">
+            Say your answer out loud. Get it back marked.
           </h1>
-          <p className="text-gray-400 text-lg">
-            Practice interviews with real-time AI feedback on your answers,
-            body language, and communication.
+          <p className="mt-5 max-w-md text-lg leading-relaxed">
+            Practise real interview questions. You see where you said &ldquo;um&rdquo;, where you went silent, and what
+            your story is missing.
           </p>
+          <Link href="/interview" className="btn btn-red mt-8">Start practising</Link>
+          <p className="mt-4 max-w-sm text-soft">Free, no account needed. You need a microphone. The camera is optional.</p>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm text-left">
-          <div className="bg-gray-900 rounded-xl p-4 border border-gray-800">
-            <div className="text-blue-400 text-2xl mb-2">🎯</div>
-            <h3 className="font-semibold mb-1">Smart Questions</h3>
-            <p className="text-gray-400">Randomized interview questions across multiple categories</p>
+        <section aria-labelledby="example" className="border-t border-ink pt-6 lg:border-0 lg:pt-1">
+          <div className="flex items-start justify-between gap-5">
+            <div>
+              <p id="example" className="text-soft">An example answer</p>
+              <h2 className="mt-1 max-w-sm text-lg font-semibold leading-snug">
+                Describe a challenge you faced at work and how you overcame it.
+              </h2>
+            </div>
+            <PenScore score={73} />
           </div>
-          <div className="bg-gray-900 rounded-xl p-4 border border-gray-800">
-            <div className="text-blue-400 text-2xl mb-2">👁️</div>
-            <h3 className="font-semibold mb-1">Body Language</h3>
-            <p className="text-gray-400">Real-time eye contact and posture detection via camera</p>
+          <div className="mt-6">
+            <MarkedAnswer
+              transcript={EXAMPLE.transcript}
+              speech={speech}
+              parts={EXAMPLE.parts}
+              notes={["And then? You stopped before the best part. How much time did it save?"]}
+            />
           </div>
-          <div className="bg-gray-900 rounded-xl p-4 border border-gray-800">
-            <div className="text-blue-400 text-2xl mb-2">🗣️</div>
-            <h3 className="font-semibold mb-1">Speech Analysis</h3>
-            <p className="text-gray-400">Detects filler words, grammar, and answer quality</p>
-          </div>
-        </div>
-
-        <Link
-          href="/interview"
-          className="inline-block bg-blue-500 hover:bg-blue-600 text-white font-semibold px-8 py-4 rounded-xl text-lg transition-colors"
-        >
-          Start Practice Interview
-        </Link>
-
-        <p className="text-gray-600 text-sm">
-          Requires camera and microphone access
-        </p>
-
-        <Link
-          href="/how-it-works"
-          className="text-gray-500 hover:text-gray-300 text-sm underline underline-offset-4 transition-colors"
-        >
-          How does the scoring work?
-        </Link>
-      </div>
-    </main>
+        </section>
+      </main>
+    </>
   );
 }

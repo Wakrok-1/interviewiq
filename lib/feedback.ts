@@ -5,7 +5,8 @@ export interface AIFeedback {
   isBehavioral: boolean;
   relevanceScore: number;
   grammarScore: number;
-  starComponents: Record<StarKey, boolean> | null;
+  /** For every sentence, the STAR parts it covers. null when STAR does not fit the question. */
+  sentenceParts: StarKey[][] | null;
   strengths: string[];
   improvements: string[];
   tip: string;
@@ -29,7 +30,7 @@ function lines(value: unknown): string[] {
  * Checks what the AI sent back. Returns null when a needed score is missing,
  * so the page never shows half a result.
  */
-export function parseFeedback(raw: unknown): AIFeedback | null {
+export function parseFeedback(raw: unknown, sentenceCount: number): AIFeedback | null {
   let data = raw;
   if (typeof raw === "string") {
     try {
@@ -46,23 +47,34 @@ export function parseFeedback(raw: unknown): AIFeedback | null {
   if (relevanceScore === null || grammarScore === null) return null;
 
   const isBehavioral = d.isBehavioral === true;
-  const parts = d.starComponents as Record<string, unknown> | null | undefined;
-  const hasStar = isBehavioral && !!parts && typeof parts === "object";
+  let sentenceParts: StarKey[][] | null = null;
+  if (isBehavioral) {
+    if (!d.sentenceParts || typeof d.sentenceParts !== "object") return null;
+    const labels = d.sentenceParts as Record<string, unknown>; // {"1": ["situation"], "2": []}
+    sentenceParts = Array.from({ length: sentenceCount }, (_, i) => {
+      const found = labels[String(i + 1)];
+      return STAR_KEYS.filter((key) => Array.isArray(found) && found.includes(key));
+    });
+  }
 
   return {
     isBehavioral,
     relevanceScore,
     grammarScore,
-    starComponents: hasStar
-      ? {
-          situation: parts.situation === true,
-          task: parts.task === true,
-          action: parts.action === true,
-          result: parts.result === true,
-        }
-      : null,
+    sentenceParts,
     strengths: lines(d.strengths),
     improvements: lines(d.improvements),
     tip: typeof d.tip === "string" ? d.tip.trim().slice(0, 600) : "",
   };
+}
+
+/** The STAR parts that no sentence covers */
+export function missingParts(sentenceParts: StarKey[][] | null): StarKey[] {
+  return sentenceParts ? STAR_KEYS.filter((key) => !sentenceParts.some((s) => s.includes(key))) : [];
+}
+
+/** Our own server already checked the content. This only tells a result from something else. */
+export function isFeedback(data: unknown): data is AIFeedback {
+  const d = data as AIFeedback | null;
+  return typeof d?.relevanceScore === "number" && Array.isArray(d.improvements) && d.sentenceParts !== undefined;
 }

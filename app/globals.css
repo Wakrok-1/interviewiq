@@ -1,26 +1,128 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+@theme {
+  --color-*: initial;
+  --color-white: #ffffff;
+  --color-ink: #1b2140;
+  --color-soft: #4a506b;
+  --color-line: #cdd1df;
+  --color-mist: #e4e8ee;
+  --color-red: #b5122b;
+  --color-red-dark: #8f0c20;
+  --color-red-faint: #e3a9b2;
+
+  --font-sans: var(--font-literata), Georgia, serif;
+  --font-pen: var(--font-pen-script), "Bradley Hand", cursive;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
+@layer base {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    color-scheme: light;
+  }
+
+  body {
+    background: var(--color-white);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    line-height: 1.55;
+  }
+
+  ::selection {
+    background: var(--color-red-faint);
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-ink);
+    outline-offset: 3px;
+  }
+
+  button:not(:disabled) {
+    cursor: pointer;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+@layer components {
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 3.375rem;
+    padding: 0.5rem 1.625rem;
+    border-radius: 3px;
+    font-weight: 600;
+    font-size: 1.0625rem;
+    color: var(--color-white);
+    transition: background-color 150ms;
+  }
+  .btn:disabled {
+    background: var(--color-mist);
+    color: var(--color-soft);
+  }
+  .btn-ink:not(:disabled) {
+    background: var(--color-ink);
+  }
+  @media (hover: hover) {
+    .btn-ink:not(:disabled):hover {
+      background: #313a63;
+    }
+  }
+  .btn-red:not(:disabled) {
+    background: var(--color-red);
+  }
+  @media (hover: hover) {
+    .btn-red:not(:disabled):hover {
+      background: var(--color-red-dark);
+    }
+  }
+  .link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 4px;
+  }
+  @media (hover: hover) {
+    .link:hover {
+      color: var(--color-red);
+    }
+  }
+  .field {
+    width: 100%;
+    min-height: 3rem;
+    border: 1px solid var(--color-soft);
+    border-radius: 3px;
+    padding: 0.5rem 0.875rem;
+    font-size: 1.0625rem;
+  }
+}
+
+/* The pen. Marks are drawn from left to right, one after the other. */
+.pen-strike {
+  background: linear-gradient(var(--color-red), var(--color-red)) 0 58% / 100% 2.5px no-repeat;
+}
+.marking .pen-strike {
+  animation: pen-strike 200ms ease-out var(--pen, 0ms) backwards;
+}
+.marking .pen-draw {
+  animation: pen-draw 260ms ease-out var(--pen, 0ms) backwards;
+}
+@keyframes pen-strike {
+  from {
+    background-size: 0 2.5px;
+  }
+}
+@keyframes pen-draw {
+  from {
+    clip-path: inset(-10% 100% -10% -10%);
+  }
+  to {
+    clip-path: inset(-10%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .marking .pen-strike,
+  .marking .pen-draw {
+    animation: none;
+  }
 }

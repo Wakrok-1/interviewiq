@@ -1,4 +1,4 @@
-import { STAR_KEYS, type AIFeedback } from "./feedback";
+import { missingParts, STAR_KEYS, type AIFeedback } from "./feedback";
 
 export interface ScorePart {
   label: string;
@@ -17,10 +17,11 @@ export interface Score {
  * recording. When it is missing, the other parts share its weight.
  */
 export function totalScore(feedback: AIFeedback, fluency: number | null): Score {
-  const star = feedback.starComponents;
+  const star = feedback.sentenceParts !== null;
+  const found = STAR_KEYS.length - missingParts(feedback.sentenceParts).length;
   const parts: ScorePart[] = star
     ? [
-        { label: "STAR structure", score: STAR_KEYS.filter((k) => star[k]).length * 25, weight: 40 },
+        { label: `Structure, ${found} of 4 parts`, score: found * 25, weight: 40 },
         { label: "Answers the question", score: feedback.relevanceScore, weight: 30 },
         { label: "Grammar and clarity", score: feedback.grammarScore, weight: 15 },
       ]

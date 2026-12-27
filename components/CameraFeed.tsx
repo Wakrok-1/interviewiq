@@ -2,10 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import { FaceLandmarker, PoseLandmarker, FilesetResolver } from "@mediapipe/tasks-vision";
-import { eyeOpenness, looksAtCamera, median, readPosture, type BodyMetrics } from "@/lib/body";
+import { VideoOff } from "lucide-react";
+import { eyeOpenness, hintFor, looksAtCamera, median, readPosture, type BodyMetrics } from "@/lib/body";
 
 interface Props {
   onMetrics: (metrics: BodyMetrics) => void;
+  /** One short line about the camera: a problem, or advice while practising */
+  onNote: (note: string) => void;
   className?: string;
 }
 
@@ -47,16 +50,22 @@ function getModels(): Promise<void> {
 
 // Ten checks a second are enough, and keep the phone cool
 const CHECK_EVERY_MS = 100;
+const NO_CHECK = "Eye contact cannot be checked right now. Your answer still gets marked.";
+// Advice looks at the last 1.5 seconds, so a blink changes nothing
+const HINT_CHECKS = 15;
 // Remembers about 30 seconds of eyelid height, to know this person's normal
 const OPENNESS_CHECKS = 300;
 
-export default function CameraFeed({ onMetrics, className }: Props) {
+export default function CameraFeed({ onMetrics, onNote, className }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const onMetricsRef = useRef(onMetrics);
-  const [camera, setCamera] = useState<"starting" | "on" | "blocked" | "missing" | "error">("starting");
-  const [model, setModel] = useState<"loading" | "ready" | "failed">("loading");
+  const onNoteRef = useRef(onNote);
+  const [failed, setFailed] = useState(false);
 
-  useEffect(() => { onMetricsRef.current = onMetrics; }, [onMetrics]);
+  useEffect(() => {
+    onMetricsRef.current = onMetrics;
+    onNoteRef.current = onNote;
+  }, [onMetrics, onNote]);
 
   useEffect(() => {
     let stream: MediaStream | null = null;
@@ -64,6 +73,8 @@ export default function CameraFeed({ onMetrics, className }: Props) {
     let frame = 0;
     let lastCheck = 0;
     const openness: number[] = [];
+    const recent: BodyMetrics[] = [];
+    const note = (text: string) => onNoteRef.current(text);
 
     async function init() {
       // Show the camera first. The model is a big download and may fail on its own.
@@ -81,21 +92,27 @@ export default function CameraFeed({ onMetrics, className }: Props) {
         video.srcObject = opened;
         await video.play().catch(() => { /* the browser starts it on the next tap */ });
         if (stopped) return;
-        setCamera("on");
+        note("Checking your camera picture...");
       } catch (error) {
         if (stopped) return;
         const name = error instanceof Error ? error.name : "";
-        setCamera(name === "NotAllowedError" ? "blocked" : name === "NotFoundError" ? "missing" : "error");
+        setFailed(true);
+        note(
+          name === "NotAllowedError"
+            ? "The camera is blocked. You can still practise without it."
+            : name === "NotFoundError"
+              ? "No camera was found. You can still practise without it."
+              : "The camera did not start. You can still practise without it."
+        );
         return;
       }
 
       try {
         await getModels();
         if (stopped) return;
-        setModel("ready");
         detect();
       } catch {
-        if (!stopped) setModel("failed");
+        if (!stopped) note(NO_CHECK);
       }
     }
 
@@ -113,7 +130,7 @@ export default function CameraFeed({ onMetrics, className }: Props) {
         poseResult = cachedPose.detectForVideo(video, now);
       } catch {
         cancelAnimationFrame(frame);
-        setModel("failed");
+        note(NO_CHECK);
         onMetricsRef.current({ eyeContact: null, posture: null });
         return;
       }
@@ -126,7 +143,11 @@ export default function CameraFeed({ onMetrics, className }: Props) {
         if (openness.length > OPENNESS_CHECKS) openness.shift();
         eyeContact = looksAtCamera(face, open, median(openness));
       }
-      onMetricsRef.current({ eyeContact, posture: readPosture(poseResult.landmarks?.[0], face) });
+      const metrics = { eyeContact, posture: readPosture(poseResult.landmarks?.[0], face) };
+      onMetricsRef.current(metrics);
+      recent.push(metrics);
+      if (recent.length > HINT_CHECKS) recent.shift();
+      if (recent.length === HINT_CHECKS) note(hintFor(recent));
     }
 
     init();
@@ -139,14 +160,8 @@ export default function CameraFeed({ onMetrics, className }: Props) {
     };
   }, []);
 
-  const problem = {
-    blocked: ["The camera is blocked", "Allow it in your browser settings. You can still practise without it."],
-    missing: ["No camera was found", "You can still practise without it."],
-    error: ["The camera did not start", "Another app may be using it. You can still practise without it."],
-  };
-
   return (
-    <div className={className ?? "relative rounded-xl overflow-hidden bg-gray-900 aspect-video w-full"}>
+    <div className={`relative overflow-hidden bg-mist ${className}`}>
       <video
         ref={videoRef}
         className="w-full h-full object-cover scale-x-[-1]"
@@ -154,26 +169,10 @@ export default function CameraFeed({ onMetrics, className }: Props) {
         muted
         playsInline
       />
-
-      {camera === "starting" && (
-        <div className="absolute inset-0 flex items-center justify-center bg-gray-900">
-          <p className="text-sm text-gray-300">Starting your camera...</p>
+      {failed && (
+        <div className="absolute inset-0 grid place-items-center bg-mist text-soft">
+          <VideoOff size={28} aria-label="Camera off" />
         </div>
-      )}
-
-      {camera !== "starting" && camera !== "on" && (
-        <div role="alert" className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-gray-900 px-6 text-center">
-          <p className="text-sm font-semibold text-white">{problem[camera][0]}</p>
-          <p className="text-sm text-gray-300">{problem[camera][1]}</p>
-        </div>
-      )}
-
-      {camera === "on" && model !== "ready" && (
-        <p role="status" className="absolute inset-x-0 bottom-0 bg-gray-950/85 px-4 py-2 text-sm text-gray-200">
-          {model === "loading"
-            ? "Loading the eye contact and posture check. You can start already."
-            : "Eye contact and posture cannot be checked right now. Your answer still gets feedback."}
-        </p>
       )}
     </div>
   );
