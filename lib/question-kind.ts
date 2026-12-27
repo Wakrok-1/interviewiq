@@ -1,9 +1,10 @@
 export type PartKey =
   | "situation" | "task" | "action" | "result"
   | "point" | "reason" | "example"
-  | "now" | "past" | "next";
+  | "now" | "past" | "next"
+  | "answer" | "detail";
 
-export type QuestionKind = "story" | "direct" | "intro";
+export type QuestionKind = "story" | "direct" | "intro" | "followup";
 
 interface Kind {
   name: string;
@@ -40,6 +41,14 @@ export const KINDS: Record<QuestionKind, Kind> = {
       now: "who the candidate is or what they do now",
       past: "earlier work, study or achievements",
       next: "what they want next or why this job fits",
+    },
+  },
+  followup: {
+    name: "Follow-up",
+    help: "Answer exactly what was asked, with one concrete detail such as a number, a name or a step.",
+    parts: {
+      answer: "a direct answer to what the follow-up asked",
+      detail: "one concrete detail: a number, a name, a step or a reason",
     },
   },
 };

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { FaceLandmarker, PoseLandmarker, FilesetResolver } from "@mediapipe/tasks-vision";
 import { VideoOff } from "lucide-react";
-import { eyeOpenness, hintFor, looksAtCamera, median, readPosture, readShoulders, type BodyMetrics } from "@/lib/body";
+import { eyeOpenness, headRegion, hintFor, looksAtCamera, median, readDistance, readPosture, readShoulders, type BodyMetrics, type Region } from "@/lib/body";
 
 interface Props {
   onMetrics: (metrics: BodyMetrics) => void;
@@ -77,6 +77,10 @@ export default function CameraFeed({ onMetrics, onNote, onOff, className }: Prop
     let lastCheck = 0;
     const openness: number[] = [];
     const necks: number[] = [];
+    const zoom = document.createElement("canvas");
+    zoom.width = zoom.height = 384;
+    const zoomed = zoom.getContext("2d");
+    let region: Region | null = null;
     const recent: BodyMetrics[] = [];
     const note = (text: string) => onNoteRef.current(text);
 
@@ -84,7 +88,7 @@ export default function CameraFeed({ onMetrics, onNote, onOff, className }: Prop
       // Show the camera first. The model is a big download and may fail on its own.
       try {
         const opened = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: "user", width: 640, height: 480 },
+          video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } },
           audio: false,
         });
         const video = videoRef.current;
@@ -133,12 +137,19 @@ export default function CameraFeed({ onMetrics, onNote, onOff, className }: Prop
 
       let faceResult, poseResult;
       try {
-        faceResult = cachedFace.detectForVideo(video, now);
         poseResult = cachedPose.detectForVideo(video, now);
+        // Zoom in on the head, so sitting far away works too
+        region = headRegion(poseResult.landmarks?.[0], video.videoWidth, video.videoHeight, region);
+        if (region && zoomed) {
+          zoomed.drawImage(video, region.x, region.y, region.side, region.side, 0, 0, zoom.width, zoom.height);
+          faceResult = cachedFace.detectForVideo(zoom, now);
+        } else {
+          faceResult = cachedFace.detectForVideo(video, now);
+        }
       } catch {
         cancelAnimationFrame(frame);
         note(NO_CHECK);
-        onMetricsRef.current({ eyeContact: null, posture: null });
+        onMetricsRef.current({ eyeContact: null, posture: null, distance: null });
         return;
       }
 
@@ -146,7 +157,7 @@ export default function CameraFeed({ onMetrics, onNote, onOff, className }: Prop
       const face = faceResult.faceLandmarks?.[0];
       let eyeContact: boolean | null = null;
       if (face) {
-        const open = eyeOpenness(face, aspect);
+        const open = eyeOpenness(face, region ? 1 : aspect);
         openness.push(open);
         if (openness.length > NORMAL_CHECKS) openness.shift();
         eyeContact = looksAtCamera(face, open, median(openness));
@@ -156,7 +167,10 @@ export default function CameraFeed({ onMetrics, onNote, onOff, className }: Prop
         necks.push(shoulders.neck);
         if (necks.length > NORMAL_CHECKS) necks.shift();
       }
-      const metrics = { eyeContact, posture: readPosture(shoulders, median(necks)) };
+      const distance = face ? readDistance(face, region?.side ?? video.videoWidth, video.videoWidth, shoulders !== null) : null;
+      // From far away the irises are a few pixels, so say nothing instead of guessing
+      if (distance === "far") eyeContact = null;
+      const metrics = { eyeContact, posture: readPosture(shoulders, median(necks)), distance };
       onMetricsRef.current(metrics);
       recent.push(metrics);
       if (recent.length > HINT_CHECKS) recent.shift();

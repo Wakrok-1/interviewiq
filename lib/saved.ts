@@ -1,0 +1,56 @@
+import type { Setup, Summary, Turn } from "./interview";
+
+export interface SavedInterview {
+  id: string;
+  date: string;
+  job: string;
+  score: number;
+  summary: Summary;
+  turns: Turn[];
+}
+
+export interface Draft {
+  setup: Setup;
+  turns: Turn[];
+  question: string;
+}
+
+const RESULTS = "iq-results";
+const DRAFT = "iq-draft";
+const KEEP = 15;
+
+// Storage can be full, switched off or hold something old, so nothing here may break the page
+function read<T>(store: () => Storage, key: string): T | null {
+  try {
+    return JSON.parse(store().getItem(key) ?? "null");
+  } catch {
+    return null;
+  }
+}
+function write(store: () => Storage, key: string, value: unknown): boolean {
+  try {
+    if (value === null) store().removeItem(key);
+    else store().setItem(key, JSON.stringify(value));
+    return true;
+  } catch {
+    return false;
+  }
+}
+const local = () => window.localStorage;
+const session = () => window.sessionStorage;
+
+/** Newest first. Kept only in this browser. */
+export function loadResults(): SavedInterview[] {
+  const list = read<SavedInterview[]>(local, RESULTS);
+  return Array.isArray(list) ? list.filter((r) => r?.id && r.summary && Array.isArray(r.turns)) : [];
+}
+export const saveResult = (result: SavedInterview) =>
+  write(local, RESULTS, [result, ...loadResults().filter((r) => r.id !== result.id)].slice(0, KEEP));
+export const deleteResult = (id: string) => write(local, RESULTS, loadResults().filter((r) => r.id !== id));
+
+/** The interview in progress, so a refresh does not lose it. Gone when the tab closes. */
+export const loadDraft = () => {
+  const draft = read<Draft>(session, DRAFT);
+  return draft?.setup && draft.question && Array.isArray(draft.turns) ? draft : null;
+};
+export const saveDraft = (draft: Draft | null) => write(session, DRAFT, draft);

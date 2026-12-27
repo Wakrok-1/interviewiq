@@ -74,6 +74,21 @@
       background: var(--color-red-dark);
     }
   }
+  .btn-outline {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 3rem;
+    padding: 0.5rem 1.25rem;
+    border: 1px solid var(--color-ink);
+    border-radius: 3px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .btn-outline:focus-within {
+    outline: 3px solid var(--color-ink);
+    outline-offset: 3px;
+  }
   .link {
     display: inline-flex;
     align-items: center;

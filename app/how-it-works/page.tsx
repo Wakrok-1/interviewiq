@@ -14,6 +14,19 @@ const sections = [
     ],
   },
   {
+    title: "The full interview",
+    tech: "GPT-OSS 120B on Groq",
+    description:
+      "You name the job, and can add the job ad and your resume. The order is always the same: an opening, a story, and in the long version something the job needs that you have not shown yet. After each one comes a follow-up about what you just said.",
+    details: [
+      "The AI writes the questions. The order and the scores are fixed in the app",
+      "Your answers are marked in the background. You see nothing until the end, like in a real interview",
+      "The total is the average of your answers. An answer that is too short counts as 0",
+      "Strengths must have a quote. The app checks that you really said it, and drops the point if you did not",
+      "Your main weak point comes back in the next interview",
+    ],
+  },
+  {
     title: "Three kinds of questions",
     tech: "Fixed rules on the words of the question",
     description:
@@ -58,6 +71,7 @@ const sections = [
       "Your head must face the camera, not turned away or dropped, and your irises must be near the middle of your eyes",
       "Lowered eyelids count as looking down. They are compared with your own normal, because eye shapes differ",
       "If your face is out of view for more than half of the answer, nothing is reported",
+      "Everything is compared with the size of your own face and shoulders, so sitting close or far gives the same result. If you are too far away to see your eyes, the app asks you to come closer",
     ],
   },
   {
@@ -110,7 +124,7 @@ export default function HowItWorksPage() {
           <h2 className="text-xl font-semibold leading-snug">Your privacy</h2>
           <p className="max-w-2xl">
             Your camera picture stays in your browser and is never uploaded. The sound of your answer is sent to Groq to
-            be written down, and the text is sent to Groq for feedback. InterviewIQ does not store either one.
+            be written down, and the text is sent to Groq for feedback, together with the job ad and resume if you add them. InterviewIQ does not store either one on a server. A resume file is read on your device, and email addresses and phone numbers are removed before the text is sent. Your results are kept in this browser only.
           </p>
         </section>
 

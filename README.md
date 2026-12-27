@@ -39,6 +39,12 @@ The overall score is a fixed sum in code (`lib/score.ts`), not a number from the
 - Eyelids and shoulders are compared with the person's own normal, and measured in shoulder widths, so a phone and a laptop agree
 - Shown separately from the score, because it is a rough check
 
+### Full Interview
+- Name the job, and add the job ad or a resume if you like. A PDF is read in the browser
+- 4 or 6 answers. Every second question is a follow-up on what you just said
+- One report: strengths with your own quotes, what to work on, and what the job asks for
+- The last 15 reports are kept in the browser, and the main weak point comes back next time
+
 ### Custom Questions
 - Create and save your own interview question sets for any role or domain
 - Questions stored per-user in **Supabase PostgreSQL** with row-level security
@@ -66,7 +72,9 @@ The overall score is a fixed sum in code (`lib/score.ts`), not a number from the
 | Route | Description |
 |---|---|
 | `/` | Landing page |
-| `/interview` | Live interview session with camera, mic, and real-time feedback |
+| `/interview` | One question, marked straight away |
+| `/interview/full` | A full interview with follow-ups and a report |
+| `/results` | Earlier reports, kept in this browser |
 | `/questions` | Custom question manager (Google sign-in required) |
 | `/how-it-works` | Feature walkthrough |
 

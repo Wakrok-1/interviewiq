@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BodyTally, eyeOpenness, hintFor, looksAtCamera, median, readPosture, readShoulders, type Point } from "@/lib/body";
+import { BodyTally, eyeOpenness, headRegion, hintFor, looksAtCamera, median, readDistance, readPosture, readShoulders, type Point } from "@/lib/body";
 import type { AIFeedback } from "@/lib/feedback";
 import { questionKind, type PartKey } from "@/lib/question-kind";
 import { DEFAULT_QUESTIONS } from "@/lib/questions";
@@ -153,6 +153,28 @@ describe("body language", () => {
     expect(looks(narrow, eyeOpenness(narrow, 4 / 3))).toBe(true);
     expect(median([3, 1, 2])).toBe(2);
   });
+  it("knows when you sit too far or too close", () => {
+    const f = face(); // 40% of the picture
+    expect(readDistance(f, 1280, 1280, true)).toBe("fine");
+    expect(readDistance(f, 100, 1280, true)).toBe("far");
+    const near = f.map((p) => ({ x: 0.5 + (p.x - 0.5) * 1.5, y: p.y }));
+    expect(readDistance(near, 1280, 1280, false)).toBe("close");
+    expect(readDistance(near, 1280, 1280, true)).toBe("fine");
+  });
+  it("zooms in on the head and stays inside the picture", () => {
+    const at = (x: number, y: number, size: number) => {
+      const p: Point[] = Array.from({ length: 33 }, () => ({ x, y, visibility: 1 }));
+      p[11] = { x: x + size / 2, y: y + 0.2, visibility: 1 }; p[12] = { x: x - size / 2, y: y + 0.2, visibility: 1 };
+      return p;
+    };
+    const small = headRegion(at(0.5, 0.5, 0.15), 1280, 720, null)!;
+    expect(small.side).toBeCloseTo(0.15 * 1280 * 1.3);
+    expect(small.x + small.side / 2).toBeCloseTo(640);
+    expect(headRegion(at(0.51, 0.5, 0.15), 1280, 720, small)).toBe(small);
+    expect(headRegion(at(0.7, 0.5, 0.15), 1280, 720, small)).not.toBe(small);
+    expect(headRegion(at(0.02, 0.05, 0.9), 1280, 720, null)).toEqual({ x: 0, y: 0, side: 720 });
+    expect(headRegion(undefined, 1280, 720, small)).toBeNull();
+  });
   // The same person, measured with the real model in a phone, a close phone and a laptop picture
   const person = (leftY: number, rightY: number, width: number, ears: number): Point[] => {
     const p: Point[] = Array.from({ length: 33 }, () => ({ x: 0.5, y: ears }));
@@ -176,16 +198,18 @@ describe("body language", () => {
     expect(readPosture(null, 0.6)).toBeNull();
   });
   it("gives one calm piece of advice", () => {
-    const many = (m: object) => Array(15).fill({ eyeContact: true, posture: "good", ...m });
+    const many = (m: object) => Array(15).fill({ eyeContact: true, posture: "good", distance: "fine", ...m });
     expect(hintFor(many({}))).toMatch("Good");
     expect(hintFor([...many({}).slice(3), ...many({ eyeContact: false }).slice(12)])).toMatch("Good");
     expect(hintFor(many({ eyeContact: false }))).toBe("Look at the camera");
     expect(hintFor(many({ eyeContact: null }))).toBe("Move your face into the picture");
     expect(hintFor(many({ posture: "poor" }))).toBe("Sit up straight");
+    expect(hintFor(many({ distance: "far", eyeContact: null }))).toBe("Come a little closer");
+    expect(hintFor(many({ distance: "close", posture: null }))).toMatch("Move back");
   });
   const during = (checks: { every: number; count: number }, at: (i: number) => { eyeContact: boolean | null; posture: "good" | "poor" | null }) => {
     const t = new BodyTally();
-    for (let i = 0; i <= checks.count; i++) t.add(at(i), i * checks.every);
+    for (let i = 0; i <= checks.count; i++) t.add({ distance: "fine", ...at(i) }, i * checks.every);
     return t.report();
   };
   it("reports the whole answer, also on a slow phone", () => {

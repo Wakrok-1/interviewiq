@@ -39,7 +39,11 @@ export default function Home() {
             Practise real interview questions. You see where you said &ldquo;um&rdquo;, where you went silent, and what
             your story is missing.
           </p>
-          <Link href="/interview" className="btn btn-red mt-8">Start practising</Link>
+          <div className="mt-8 max-w-md">
+            <Link href="/interview/full" className="btn btn-red w-full sm:w-auto">Start a full interview</Link>
+            <p className="mt-2">For one job, with follow-up questions about what you said, and a report at the end.</p>
+            <Link href="/interview" className="link mt-3">Or practise one question</Link>
+          </div>
           <p className="mt-4 max-w-sm text-soft">Free, no account needed. You need a microphone. The camera is optional.</p>
         </div>
 

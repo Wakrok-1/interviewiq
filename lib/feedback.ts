@@ -30,16 +30,8 @@ function lines(value: unknown): string[] {
  * so the page never shows half a result.
  */
 export function parseFeedback(raw: unknown, kind: QuestionKind, sentenceCount: number): AIFeedback | null {
-  let data = raw;
-  if (typeof raw === "string") {
-    try {
-      data = JSON.parse(raw);
-    } catch {
-      return null;
-    }
-  }
-  if (!data || typeof data !== "object") return null;
-  const d = data as Record<string, unknown>;
+  if (!raw || typeof raw !== "object") return null;
+  const d = raw as Record<string, unknown>;
 
   const relevanceScore = score(d.relevanceScore);
   const grammarScore = score(d.grammarScore);

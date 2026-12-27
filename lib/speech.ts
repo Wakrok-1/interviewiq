@@ -1,3 +1,5 @@
+import type { QuestionKind } from "./question-kind";
+
 export interface TimedWord {
   word: string;
   start: number;
@@ -32,7 +34,7 @@ export const PAUSE_IN_SENTENCE = 1;
 export const PAUSE_BETWEEN_SENTENCES = 2.5;
 const MIN_WORDS_TO_JUDGE = 20;
 /** Below this there is no answer to mark. Whisper can also write "Thank you." for silence. */
-export const MIN_ANSWER_WORDS = 15;
+export const minWords = (kind: QuestionKind) => (kind === "followup" ? 8 : 15);
 
 export const countWords = (text: string) => text.split(/\s+/).filter((part) => plain(part)).length;
 

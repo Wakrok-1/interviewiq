@@ -5,9 +5,9 @@ Every step has its own branch and tests. Nothing is merged until Raimi says so.
 ## Plan
 1. Fix and protect: `feature/fix-and-protect`
 2. Honest scores: `feature/honest-scores` (built on step 1)
-3. Real interview: a role or job ad, five questions, one report
+3. Full interview: `feature/full-interview` (built on step 4)
 4. New design: `feature/red-pen` (built on step 2)
-5. History and progress (needs a new Supabase table)
+5. Results in the account (needs a new Supabase table). Until then they are kept in the browser
 
 ## Step 1: fix and protect
 - An AI error no longer crashes the page. The answer stays and can be sent again.
@@ -67,3 +67,26 @@ Done before step 3, so the new screens of step 3 are built once. The old app is 
   widths. Tested with the real MediaPipe models on a public NASA portrait: same result in phone and laptop shape.
 - **One highlighter** (Raimi's idea) instead of circles, strike-through and underlines. Yellow is how you said it,
   red is what is missing or the main button. Handwriting only for the score and the notes.
+
+## Step 3: the full interview
+- `/interview/full`: the job, and if wanted the job ad and resume. Then 4 or 6 answers, one report.
+- The order is fixed in `lib/interview.ts` (opening, story, gap, each with a follow-up). The AI only writes the words.
+- A follow-up must name something from the last answer. Its own kind in `lib/question-kind.ts` (answer, detail).
+- Answers are marked in the background. Nothing is shown before the end.
+- `/api/report` finds patterns across the answers. Every quote is checked against the transcript, and a strength
+  without a real quote is dropped.
+- A PDF resume is read in the browser. Email addresses and phone numbers are removed on our server before the AI sees it.
+- The interview survives a refresh (sessionStorage). The last 15 reports are at `/results` (localStorage).
+- The main weak point goes into the next interview.
+
+### Near and far
+The face model did not find faces that are small in the picture, although the body model did. The app now zooms in on the
+head first. Tested with the real models: from about 50 pixels across the face it gives the same result, below that it
+asks the person to come closer. If the shoulders are out of the picture, it asks them to move back.
+
+### Backend: what is still weak
+- The request limit is counted per server. A shared count (Vercel Firewall or Upstash) is needed for a real limit.
+- No alert when the AI fails. Errors are only in the Vercel log.
+- One AI provider. If Groq is down, nothing can be marked.
+- Every answer is sent to Whisper twice, so transcription costs double.
+- Not known yet: how many interviews fit in the Groq plan. Check at home.

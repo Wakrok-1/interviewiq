@@ -81,7 +81,7 @@ export function OnCamera({ body, cameraOff }: { body: BodyReport; cameraOff: boo
   const value = (share: Share, unseen: string) =>
     typeof share === "number" ? `${share}% of the time` : share === "not in view" ? unseen : cameraOff ? "The camera was off" : WHY[share];
   const rows = [
-    ["Looking at the camera", value(body.eyeContact, "Not measured. Your face was out of the picture.")],
+    ["Looking at the camera", value(body.eyeContact, "Not measured. Your face was out of the picture or too far away.")],
     ["Sitting straight", value(body.posture, "Not measured. Your shoulders were out of the picture.")],
   ];
   return (

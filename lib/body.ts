@@ -10,7 +10,10 @@ export type Posture = "good" | "poor";
 export interface BodyMetrics {
   eyeContact: boolean | null;
   posture: Posture | null;
+  distance: Distance | null;
 }
+
+export type Distance = "far" | "close" | "fine";
 
 // Face landmark numbers
 const LEFT = { iris: 468, inner: 133, outer: 33, upper: 159, lower: 145 };
@@ -21,6 +24,46 @@ const FACE_EDGES = [234, 454];
 
 const between = (n: number, low: number, high: number) => n > low && n < high;
 const across = (point: Point, from: Point, to: Point) => (point.x - from.x) / (to.x - from.x || 1e-6);
+
+/** A square of the picture, in pixels */
+export interface Region {
+  x: number;
+  y: number;
+  side: number;
+}
+
+/**
+ * The square around the head, found with the body model. The face model misses faces that are
+ * small in the picture, so it gets this zoomed part instead of the whole room. Stays where it
+ * was for small movements, because the face model follows a steady picture better.
+ */
+export function headRegion(pose: Point[] | undefined, width: number, height: number, old: Region | null): Region | null {
+  if (!pose || (pose[0].visibility ?? 0) < 0.5) return null;
+  const across = Math.hypot((pose[11].x - pose[12].x) * width, (pose[11].y - pose[12].y) * height);
+  const ears = Math.hypot((pose[7].x - pose[8].x) * width, (pose[7].y - pose[8].y) * height);
+  const side = Math.min(width, height, Math.max(across * 1.3, ears * 2.5, 120));
+  const [x, y] = [pose[0].x * width, pose[0].y * height];
+  if (old) {
+    const moved = Math.hypot(x - (old.x + old.side / 2), y - (old.y + old.side / 2));
+    if (moved < old.side * 0.12 && Math.abs(side - old.side) < old.side * 0.2) return old;
+  }
+  const inside = (middle: number, size: number) => Math.min(Math.max(middle - side / 2, 0), size - side);
+  return { x: inside(x, width), y: inside(y, height), side };
+}
+
+// Below this many pixels across the face, the irises start to drift. Measured with the real model.
+const FAR_PIXELS = 50;
+
+/**
+ * Whether the person sits too far or too close to judge. `width` is the width of the picture
+ * that `face` was read from, in camera pixels, and `room` the width of the whole picture.
+ * Close is only a problem once the shoulders have left the picture.
+ */
+export function readDistance(face: Point[], width: number, room: number, shouldersSeen: boolean): Distance {
+  const share = Math.abs(face[FACE_EDGES[1]].x - face[FACE_EDGES[0]].x);
+  if (share * width < FAR_PIXELS) return "far";
+  return (share * width) / room > 0.45 && !shouldersSeen ? "close" : "fine";
+}
 
 /** How open the eyes are, compared with their width. `aspect` is video width / height. */
 export function eyeOpenness(face: Point[], aspect: number): number {
@@ -79,6 +122,9 @@ export function readPosture(shoulders: Shoulders | null, usualNeck: number): Pos
 
 /** One line of advice from the last few checks. */
 export function hintFor(recent: BodyMetrics[]): string {
+  const most = (distance: Distance) => recent.filter((m) => m.distance === distance).length > recent.length / 2;
+  if (most("far")) return "Come a little closer";
+  if (most("close")) return "Move back a little, so your shoulders are in the picture";
   const faces = recent.filter((m) => m.eyeContact !== null);
   if (faces.length < recent.length / 2) return "Move your face into the picture";
   if (faces.filter((m) => m.eyeContact).length < faces.length / 2) return "Look at the camera";
