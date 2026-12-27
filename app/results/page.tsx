@@ -4,32 +4,42 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import InterviewReport from "@/components/InterviewReport";
 import SiteHeader from "@/components/SiteHeader";
-import { deleteResult, loadResults, type SavedInterview } from "@/lib/saved";
+import { loadAllResults, moveToAccount, removeResult, type AllResults } from "@/lib/account";
+import type { SavedInterview } from "@/lib/saved";
 
 const day = (iso: string) =>
   new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
 
 export default function ResultsPage() {
-  const [results, setResults] = useState<SavedInterview[] | null>(null);
+  const [all, setAll] = useState<AllResults | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [moving, setMoving] = useState(false);
+  const [error, setError] = useState("");
 
   useEffect(() => {
-    // Read after loading, because the server cannot see this browser's storage
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setResults(loadResults());
+    loadAllResults().then(setAll);
   }, []);
 
+  const results = all?.results;
   const open = results?.find((r) => r.id === openId);
 
   function show(id: string | null) {
     setOpenId(id);
+    setError("");
     window.scrollTo({ top: 0 });
   }
-  function remove(result: SavedInterview) {
+  async function remove(result: SavedInterview) {
     if (!window.confirm(`Delete the interview for "${result.job}"?`)) return;
-    deleteResult(result.id);
-    setResults(loadResults());
+    if (!(await removeResult(result.id))) return setError("It was not deleted. Try again.");
+    setAll(await loadAllResults());
     show(null);
+  }
+  async function move() {
+    setMoving(true);
+    setError("");
+    if (!(await moveToAccount())) setError("They were not moved. They are still in this browser.");
+    setAll(await loadAllResults());
+    setMoving(false);
   }
 
   return (
@@ -42,6 +52,7 @@ export default function ResultsPage() {
             <InterviewReport title={open.job} date={day(open.date)} score={open.score} summary={open.summary} turns={open.turns}>
               <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-6">
                 <Link href="/interview/full" className="btn btn-ink">Interview again</Link>
+                {error && <p role="alert" className="text-red">{error}</p>}
                 <button onClick={() => remove(open)} className="link justify-center text-red">Delete this result</button>
               </div>
             </InterviewReport>
@@ -49,8 +60,31 @@ export default function ResultsPage() {
         ) : (
           <div className="max-w-2xl">
             <h1 className="text-[2.1rem] font-semibold leading-tight tracking-[-0.01em] sm:text-[2.6rem]">Your results</h1>
-            <p className="mt-2 text-lg">Your last 15 interviews. They are kept in this browser only.</p>
-            {results?.length === 0 && (
+            {all && !all.signedIn && (
+              <p className="mt-2 text-lg">
+                Your last 15 interviews, kept in this browser only.{" "}
+                <Link href="/auth?next=/results" className="link">Sign in</Link> to have them on every device.
+              </p>
+            )}
+            {all?.signedIn && !all.accountFailed && (
+              <p className="mt-2 text-lg">Your last 50 interviews, saved to your account.</p>
+            )}
+            {!all && <p className="mt-2 text-lg text-soft">Loading your results...</p>}
+            {all?.accountFailed && (
+              <p role="alert" className="mt-4 border-y border-red py-3">
+                Your account could not be reached. You only see what is in this browser.
+              </p>
+            )}
+            {all?.signedIn && !all.accountFailed && all.onlyHere > 0 && (
+              <div className="mt-5 border-y border-ink py-4">
+                <p>{all.onlyHere === 1 ? "1 interview is" : `${all.onlyHere} interviews are`} only in this browser.</p>
+                <button onClick={move} disabled={moving} className="btn btn-ink mt-3">
+                  {moving ? "Moving..." : "Move to my account"}
+                </button>
+              </div>
+            )}
+            {error && <p role="alert" className="mt-4 text-red">{error}</p>}
+            {results?.length === 0 && !all?.accountFailed && (
               <div className="mt-8 border-t border-ink pt-5">
                 <p>No interviews yet. After your first one, you see here what to work on.</p>
                 <Link href="/interview/full" className="btn btn-red mt-4">Start an interview</Link>

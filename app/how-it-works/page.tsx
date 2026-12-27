@@ -124,7 +124,7 @@ export default function HowItWorksPage() {
           <h2 className="text-xl font-semibold leading-snug">Your privacy</h2>
           <p className="max-w-2xl">
             Your camera picture stays in your browser and is never uploaded. The sound of your answer is sent to Groq to
-            be written down, and the text is sent to Groq for feedback, together with the job ad and resume if you add them. InterviewIQ does not store either one on a server. A resume file is read on your device, and email addresses and phone numbers are removed before the text is sent. Your results are kept in this browser only.
+            be written down, and the text is sent to Groq for feedback, together with the job ad and resume if you add them. InterviewIQ does not keep the recording. A resume file is read on your device, and email addresses and phone numbers are removed before the text is sent. Your results are kept in this browser, or in your account if you are signed in. Only you can see them, and you can delete them. If Groq is down, the text can go to a second AI company instead.
           </p>
         </section>
 

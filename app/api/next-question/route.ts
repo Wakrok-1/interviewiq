@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { apiError, guard } from "@/lib/api-guard";
-import { askJson } from "@/lib/groq";
+import { askJson } from "@/lib/ai";
 import { clean, MAX_JOB, MAX_TEXT, PLANS, readQuestion, withoutContacts, type Length, type Step } from "@/lib/interview";
 
 export const maxDuration = 60;
@@ -33,7 +33,7 @@ Rules:
 Return only this JSON: {"question": "<your question>"}`;
 
 export async function POST(req: NextRequest) {
-  const refused = guard(req, "next-question");
+  const refused = await guard(req, "next-question");
   if (refused) return refused;
 
   const body = await req.json().catch(() => null);

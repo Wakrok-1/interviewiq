@@ -43,7 +43,7 @@ The overall score is a fixed sum in code (`lib/score.ts`), not a number from the
 - Name the job, and add the job ad or a resume if you like. A PDF is read in the browser
 - 4 or 6 answers. Every second question is a follow-up on what you just said
 - One report: strengths with your own quotes, what to work on, and what the job asks for
-- The last 15 reports are kept in the browser, and the main weak point comes back next time
+- Reports are kept in the browser, or in the account when signed in, and the main weak point comes back next time
 
 ### Custom Questions
 - Create and save your own interview question sets for any role or domain
@@ -74,7 +74,7 @@ The overall score is a fixed sum in code (`lib/score.ts`), not a number from the
 | `/` | Landing page |
 | `/interview` | One question, marked straight away |
 | `/interview/full` | A full interview with follow-ups and a report |
-| `/results` | Earlier reports, kept in this browser |
+| `/results` | Earlier reports |
 | `/questions` | Custom question manager (Google sign-in required) |
 | `/how-it-works` | Feature walkthrough |
 
@@ -98,6 +98,13 @@ Create `.env.local`:
 GROQ_API_KEY=your-groq-key
 NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
+
+# Optional
+SUPABASE_SECRET_KEY=      # one request limit for all servers
+ALERT_URL=                # a message when the AI fails, for example https://ntfy.sh/your-topic
+BACKUP_AI_URL=            # a second AI company with an OpenAI-style chat endpoint
+BACKUP_AI_KEY=
+BACKUP_AI_MODEL=
 ```
 
 ```bash
@@ -125,5 +132,7 @@ create policy "Users access own questions only"
   on custom_questions for all
   using (auth.uid() = user_id);
 ```
+
+Then run `supabase/interviewiq.sql` for results in the account and the shared request limit.
 
 Enable Google OAuth: Supabase Dashboard → Authentication → Providers → Google.

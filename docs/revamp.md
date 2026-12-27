@@ -84,9 +84,23 @@ The face model did not find faces that are small in the picture, although the bo
 head first. Tested with the real models: from about 50 pixels across the face it gives the same result, below that it
 asks the person to come closer. If the shoulders are out of the picture, it asks them to move back.
 
-### Backend: what is still weak
-- The request limit is counted per server. A shared count (Vercel Firewall or Upstash) is needed for a real limit.
-- No alert when the AI fails. Errors are only in the Vercel log.
-- One AI provider. If Groq is down, nothing can be marked.
-- Every answer is sent to Whisper twice, so transcription costs double.
-- Not known yet: how many interviews fit in the Groq plan. Check at home.
+### Backend
+- **Shared limit:** all servers count in Supabase (`take_turn`). Without the key, or when it fails, memory counts.
+  Only a scrambled visitor is stored, never an IP address.
+- **Backup AI** (`lib/ai.ts`): gpt-oss-120b, then gpt-oss-20b, then another company if one is set. Whisper large v3, then turbo.
+- **Alert:** one short message an hour for each kind of failure, without anything a user said.
+- **Results in the account:** table `interviews` with row level security. The newest 50 are kept.
+- Whisper still runs twice on purpose: clean text for marking, word for word for the highlights.
+- Not known yet: how many interviews fit in the Groq plan.
+
+### To switch it on (needs Raimi)
+Everything works without these. Each one switches on one part.
+
+| What | Where | Switches on |
+|---|---|---|
+| Run `supabase/interviewiq.sql` | Supabase, SQL Editor | Results in the account |
+| `SUPABASE_SECRET_KEY` | Vercel, Environment Variables | Shared limit |
+| `ALERT_URL`, for example `https://ntfy.sh/<long random name>` | Vercel | Alerts on the phone |
+| `BACKUP_AI_URL`, `BACKUP_AI_KEY`, `BACKUP_AI_MODEL` | Vercel | A second AI company |
+
+Before using a second company: check on its site that it does not train on the text, because answers and resumes are personal.

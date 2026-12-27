@@ -9,7 +9,7 @@ type Mode = "signin" | "signup";
 
 const LOGIN_FAILED = "The login did not finish. Try again.";
 
-export default function AuthForm({ loginFailed }: { loginFailed: boolean }) {
+export default function AuthForm({ loginFailed, next }: { loginFailed: boolean; next: string }) {
   const [mode, setMode] = useState<Mode>("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -26,13 +26,17 @@ export default function AuthForm({ loginFailed }: { loginFailed: boolean }) {
     setLoading(true);
 
     if (mode === "signup") {
-      const { error: err } = await supabase.auth.signUp({ email, password });
+      const { error: err } = await supabase.auth.signUp({
+        email,
+        password,
+        options: { emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}` },
+      });
       if (err) setError(err.message);
       else setMessage("Check your email for a confirmation link.");
     } else {
       const { error: err } = await supabase.auth.signInWithPassword({ email, password });
       if (err) setError(err.message);
-      else router.push("/questions");
+      else router.push(next);
     }
     setLoading(false);
   }
@@ -41,7 +45,7 @@ export default function AuthForm({ loginFailed }: { loginFailed: boolean }) {
     setError("");
     const { error: err } = await supabase.auth.signInWithOAuth({
       provider: "google",
-      options: { redirectTo: `${window.location.origin}/auth/callback?next=/questions` },
+      options: { redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}` },
     });
     if (err) setError(LOGIN_FAILED);
   }
@@ -55,7 +59,7 @@ export default function AuthForm({ loginFailed }: { loginFailed: boolean }) {
         <h1 className="text-[2.1rem] font-semibold leading-tight tracking-[-0.01em]">
           {signingIn ? "Sign in" : "Create an account"}
         </h1>
-        <p className="mt-2 text-soft">You only need an account to save your own questions.</p>
+        <p className="mt-2 text-soft">You only need an account to save your own questions, and to see your results on every device.</p>
 
         <button
           onClick={signInWithGoogle}

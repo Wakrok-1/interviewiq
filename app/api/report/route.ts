@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { apiError, guard } from "@/lib/api-guard";
-import { askJson } from "@/lib/groq";
+import { askJson } from "@/lib/ai";
 import { clean, MAX_JOB, MAX_TEXT, PLANS, readSummary } from "@/lib/interview";
 import { countWords } from "@/lib/speech";
 
@@ -31,7 +31,7 @@ Return exactly this JSON:
 }`;
 
 export async function POST(req: NextRequest) {
-  const refused = guard(req, "report");
+  const refused = await guard(req, "report");
   if (refused) return refused;
 
   const body = await req.json().catch(() => null);

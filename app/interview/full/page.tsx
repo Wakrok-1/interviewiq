@@ -12,7 +12,8 @@ import type { AIFeedback } from "@/lib/feedback";
 import { interviewScore, PLANS, type Setup, type Summary, type Turn } from "@/lib/interview";
 import { markAnswer, post } from "@/lib/mark";
 import { KINDS, questionKind, type QuestionKind } from "@/lib/question-kind";
-import { loadDraft, loadResults, saveDraft, saveResult, type Draft } from "@/lib/saved";
+import { keepResult, loadAllResults, type Place } from "@/lib/account";
+import { loadDraft, saveDraft, type Draft } from "@/lib/saved";
 import { countWords, minWords, type SpeechReport } from "@/lib/speech";
 
 const EMPTY: Setup = { job: "", ad: "", resume: "", length: "short", focus: "" };
@@ -30,18 +31,19 @@ export default function FullInterviewPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [summary, setSummary] = useState<Summary | null>(null);
-  const [kept, setKept] = useState(true);
+  const [kept, setKept] = useState<Place | null>(null);
   // Answers are marked while the interview goes on, so the report does not have to wait for all of them
   const marks = useRef(new Map<string, Promise<AIFeedback | null>>());
   const camera = useBodyReport();
 
   useEffect(() => {
-    const last = loadResults()[0];
     // Read after loading, because the server cannot see this browser's storage
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setDraft(loadDraft());
-    if (last) setSetup({ ...EMPTY, job: last.job, focus: last.summary.weaknesses[0]?.text ?? "" });
-    setPhase("setup");
+    loadAllResults().then(({ results: [last] }) => {
+      if (last) setSetup({ ...EMPTY, job: last.job, focus: last.summary.weaknesses[0]?.text ?? "" });
+      setPhase("setup");
+    });
   }, []);
 
   const plan = PLANS[setup.length];
@@ -93,9 +95,15 @@ export default function FullInterviewPage() {
     if (missing) return setError("Some answers could not be marked yet.");
     const result = report.data as Summary;
     setSummary(result);
-    const now = new Date();
-    setKept(saveResult({ id: now.toISOString(), date: now.toISOString(), job: using.job, score: interviewScore(marked), summary: result, turns: marked }));
     saveDraft(null);
+    setKept(await keepResult({
+      id: crypto.randomUUID(),
+      date: new Date().toISOString(),
+      job: using.job,
+      score: interviewScore(marked),
+      summary: result,
+      turns: marked,
+    }));
   }
 
   function start(chosen: Setup) {
@@ -202,9 +210,13 @@ export default function FullInterviewPage() {
         {phase === "report" && summary && (
           <InterviewReport title={setup.job} score={interviewScore(turns)} summary={summary} turns={turns}>
             <p className="text-soft">
-              {kept
-                ? "Saved in this browser only, under Results."
-                : "This browser did not let us save the report, so it is gone when you leave this page."}
+              {kept === "account"
+                ? "Saved to your account, under Results."
+                : kept === "browser"
+                  ? "Saved in this browser only, under Results. Sign in there to have it on every device."
+                  : kept === "nowhere"
+                    ? "This browser did not let us save the report, so it is gone when you leave this page."
+                    : "Saving..."}
             </p>
             <div className="mt-4 flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-6">
               <button

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import { MAX_PER_WINDOW, takeTurn } from "@/lib/api-guard";
+import { MAX_PER_WINDOW } from "@/lib/api-guard";
+import { takeLocalTurn } from "@/lib/limits";
 import { audioFileName } from "@/lib/audio";
 import { parseFeedback } from "@/lib/feedback";
 import { safeNext } from "@/lib/safe-next";
@@ -44,10 +45,10 @@ describe("where login may send you", () => {
 
 describe("request limit", () => {
   it("stops one visitor, not the others, and opens again later", () => {
-    for (let i = 0; i < MAX_PER_WINDOW; i++) expect(takeTurn("a", 1000)).toBe(0);
-    expect(takeTurn("a", 1000)).toBe(600);
-    expect(takeTurn("b", 1000)).toBe(0);
-    expect(takeTurn("a", 1000 + 600_000)).toBe(0);
+    for (let i = 0; i < MAX_PER_WINDOW; i++) expect(takeLocalTurn("a", MAX_PER_WINDOW, 600, 1000)).toBe(0);
+    expect(takeLocalTurn("a", MAX_PER_WINDOW, 600, 1000)).toBe(600);
+    expect(takeLocalTurn("b", MAX_PER_WINDOW, 600, 1000)).toBe(0);
+    expect(takeLocalTurn("a", MAX_PER_WINDOW, 600, 1000 + 600_000)).toBe(0);
   });
 });
 
@@ -87,7 +88,7 @@ describe("POST /api/analyze", () => {
     groq.mockImplementation(async () => reply("{oops"));
     expect((await analyze(ask(answer))).status).toBe(502);
     groq.mockRejectedValue(new Error("timeout"));
-    expect((await analyze(ask(answer))).status).toBe(504);
+    expect((await analyze(ask(answer))).status).toBe(502);
   });
   it.each([
     [{ question: "Hi" }, 400], [{ question: 5, transcript: {} }, 400], [null, 400],
@@ -138,13 +139,13 @@ describe("POST /api/transcribe", () => {
     expect(audioFileName("audio/webm;codecs=opus")).toBe("answer.webm");
   });
   it("still works when only the second reading fails", async () => {
-    groq.mockResolvedValueOnce(Response.json({ text: "Hello." })).mockRejectedValueOnce(new Error("x"));
+    groq.mockRejectedValueOnce(new Error("x")).mockResolvedValueOnce(Response.json({ text: "Hello." }));
     expect(await (await transcribe(recording("audio/webm"))).json()).toEqual({ transcript: "Hello.", verbatim: "", words: [] });
   });
   it("does not believe words that Whisper made up for silence", async () => {
     groq.mockImplementation(async () => Response.json({ text: "Thank you.", words: [], segments: [{ no_speech_prob: 0.9 }] }));
     expect((await (await transcribe(recording("audio/webm"))).json()).transcript).toBe("");
-    expect(groq.mock.calls[1][1].body.getAll("timestamp_granularities[]")).toEqual(["word", "segment"]);
+    expect(groq.mock.calls[0][1].body.getAll("timestamp_granularities[]")).toEqual(["word", "segment"]);
   });
   it("refuses empty, huge and unknown files", async () => {
     expect((await transcribe(recording("audio/webm", 0))).status).toBe(400);

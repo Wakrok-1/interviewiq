@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { apiError, guard } from "@/lib/api-guard";
-import { askJson } from "@/lib/groq";
+import { askJson } from "@/lib/ai";
 import { parseFeedback } from "@/lib/feedback";
 import { KINDS, partKeys, questionKind, type QuestionKind } from "@/lib/question-kind";
 import { splitSentences } from "@/lib/sentences";
@@ -34,7 +34,7 @@ Return exactly this JSON structure:
 }
 
 export async function POST(req: NextRequest) {
-  const refused = guard(req, "analyze");
+  const refused = await guard(req, "analyze");
   if (refused) return refused;
 
   const body = await req.json().catch(() => null);
