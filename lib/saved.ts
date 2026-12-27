@@ -17,6 +17,7 @@ export interface Draft {
 
 const RESULTS = "iq-results";
 const DRAFT = "iq-draft";
+const ASKED = "iq-asked";
 const KEEP = 15;
 const UUID = /^[0-9a-f-]{36}$/i;
 
@@ -55,3 +56,15 @@ export const loadDraft = () => {
   return draft?.setup && draft.question && Array.isArray(draft.turns) ? draft : null;
 };
 export const saveDraft = (draft: Draft | null) => write(session, DRAFT, draft);
+
+/** Random questions this person already had, so they do not come back too soon. Newest last. */
+export function loadAsked(): string[] {
+  const list = read<string[]>(local, ASKED);
+  return Array.isArray(list) ? list.filter((q) => typeof q === "string") : [];
+}
+/** Notes that `question` was asked, and starts a new round when the whole `pool` is done. */
+export function noteAsked(question: string, pool: string[]) {
+  const asked = loadAsked().filter((q) => q !== question);
+  const done = pool.every((q) => q === question || asked.includes(q));
+  write(local, ASKED, done ? [question] : [...asked, question].slice(-200));
+}

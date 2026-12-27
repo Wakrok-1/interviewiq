@@ -20,6 +20,8 @@ The user message is JSON with "question" and "sentences", the answer as numbered
 A full answer to this question covers these parts:
 ${parts}
 
+Judge how the candidate answers, not whether facts of their field are correct. You cannot check those in every profession, so never call a professional or technical statement wrong and never correct it.
+
 Judge only the content. This is a transcript of speech, so ignore punctuation and spelling. Do not comment on pauses, filler sounds, eye contact or posture, because you cannot see or hear them.
 
 Return exactly this JSON structure:

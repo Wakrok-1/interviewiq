@@ -12,7 +12,8 @@ import type { BodyReport } from "@/lib/body";
 import type { AIFeedback } from "@/lib/feedback";
 import { markAnswer } from "@/lib/mark";
 import { KINDS, questionKind } from "@/lib/question-kind";
-import { DEFAULT_QUESTIONS, randomQuestion } from "@/lib/questions";
+import { DEFAULT_QUESTIONS, freshQuestion } from "@/lib/questions";
+import { loadAsked, noteAsked } from "@/lib/saved";
 import { totalScore } from "@/lib/score";
 import { countWords, minWords, type SpeechReport } from "@/lib/speech";
 import { createClient } from "@/lib/supabase";
@@ -37,7 +38,7 @@ export default function InterviewPage() {
   useEffect(() => {
     // Picked after loading, so the server and the browser show the same first page
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setQuestion(randomQuestion(DEFAULT_QUESTIONS));
+    setQuestion(freshQuestion(DEFAULT_QUESTIONS, loadAsked()));
 
     // Signed in: add your own questions for the next picks, without
     // changing the question you may already be answering
@@ -60,6 +61,7 @@ export default function InterviewPage() {
   }
 
   function handleAnswer(transcript: string, speech: SpeechReport | null) {
+    noteAsked(question, pool);
     setAnswer({ transcript, speech, body: camera.lastReport() });
     window.scrollTo({ top: 0 });
     headingRef.current?.focus({ preventScroll: true });
@@ -79,7 +81,9 @@ export default function InterviewPage() {
   function nextQuestion() {
     if (answer) setNumber((n) => n + 1);
     tryAgain();
-    setQuestion(randomQuestion(pool, question));
+    // A skipped question counts as asked too, so it does not come straight back
+    noteAsked(question, pool);
+    setQuestion(freshQuestion(pool, loadAsked()));
   }
 
   if (answer) {

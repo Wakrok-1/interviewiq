@@ -38,6 +38,16 @@ const sections = [
     ],
   },
   {
+    title: "What InterviewIQ does not do",
+    tech: "No technical questions",
+    description:
+      "InterviewIQ trains how you answer: your story, your structure and how you come across. It does not test what you know.",
+    details: [
+      "It works for every job, so it never asks for definitions or facts",
+      "It does not check if a technical or professional statement is correct, because an AI can be wrong about that and still sound sure",
+    ],
+  },
+  {
     title: "Feedback on what you said",
     tech: "GPT-OSS 120B on Groq",
     description:

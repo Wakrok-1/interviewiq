@@ -85,6 +85,13 @@ Done before step 3, so the new screens of step 3 are built once. The old app is 
 - Built-in and own questions: fixed rules on the words (`questionKind`).
 - Home: a random question first, without a form. The interview for a real job is the second button.
 
+### No technical questions (Raimi's decision)
+InterviewIQ trains how people answer, for every job. An AI cannot judge facts in accounting, medicine, HR and software
+alike without being wrong and sounding sure. So the interviewer may not test knowledge, and the marking may not call a
+professional statement right or wrong. A skill comes up as "how did you use it", never as "what is it".
+
+The fixed questions went from 14 to 40, for every job and also for students. None comes back before all were asked.
+
 ### Shorter feedback
 - One answer: the marked text, at most two notes, and what worked. The numbers open under "How you got this score".
 - Report: one summary, two areas to improve, two strengths. Everything else is one line each that opens.

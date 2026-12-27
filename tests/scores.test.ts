@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { BodyTally, eyeOpenness, headRegion, hintFor, looksAtCamera, median, readDistance, readPosture, readShoulders, type Point } from "@/lib/body";
 import type { AIFeedback } from "@/lib/feedback";
 import { questionKind, type PartKey } from "@/lib/question-kind";
-import { DEFAULT_QUESTIONS } from "@/lib/questions";
+import { DEFAULT_QUESTIONS, freshQuestion, QUESTIONS } from "@/lib/questions";
 import { totalScore } from "@/lib/score";
 import { marginRows, splitSentences } from "@/lib/sentences";
 import { loudness, SPEECH_LEVEL } from "@/lib/sound";
@@ -89,16 +89,15 @@ describe("overall score", () => {
 });
 
 describe("kinds of questions", () => {
-  it("sorts the built-in questions", () => {
-    const of = (kind: string) => DEFAULT_QUESTIONS.filter((q) => questionKind(q) === kind);
-    expect(of("intro")).toEqual(["Tell me about yourself."]);
-    expect(of("story")).toEqual([
-      "Describe a challenge you faced at work and how you overcame it.",
-      "Tell me about a time you worked in a team.",
-      "Describe a situation where you showed leadership.",
-      "Tell me about a project you are proud of.",
-      "Describe a time you failed and what you learned from it.",
-    ]);
+  it("sorts every built-in question into its own kind", () => {
+    for (const [kind, list] of Object.entries(QUESTIONS)) for (const q of list) expect([q, questionKind(q)]).toEqual([q, kind]);
+    expect(new Set(DEFAULT_QUESTIONS).size).toBe(DEFAULT_QUESTIONS.length);
+  });
+  it("asks every question once before one comes back", () => {
+    const pool = ["a", "b", "c"];
+    expect(freshQuestion(pool, ["a", "c"])).toBe("b");
+    for (let i = 0; i < 20; i++) expect(freshQuestion(pool, ["a", "b", "c"])).not.toBe("c");
+    expect(freshQuestion(["a"], ["a"])).toBe("a");
   });
   it.each([
     ["Give me an example of a hard decision", "story"], ["Have you ever missed a deadline?", "story"],

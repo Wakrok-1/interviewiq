@@ -16,6 +16,7 @@ Rules:
 - "quote" is copied word for word from one answer, 4 to 15 words. For something that is missing, leave it empty.
 - Look for patterns across answers, such as results that are never given, "we" instead of "I", or answers that miss the question.
 - Do not comment on pauses, filler sounds, accent, voice or camera. You cannot hear or see them.
+- Never say that a professional or technical statement is right or wrong. You cannot check facts in every field.
 - Do not say whether they would get the job.
 
 Return exactly this JSON:
