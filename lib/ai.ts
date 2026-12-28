@@ -73,7 +73,7 @@ export async function askJson<T>(system: string, input: unknown, read: (raw: unk
       } else {
         busy ||= res.status === 429;
         failed.push(`${model}: ${res.status}`);
-        console.error("AI failed", model, res.status, (await res.text().catch(() => "")).slice(0, 500));
+        console.error("AI failed", model, res.status, await reason(res));
       }
     } catch (error) {
       failed.push(`${model}: no answer`);
@@ -82,6 +82,13 @@ export async function askJson<T>(system: string, input: unknown, read: (raw: unk
   }
   alertOwner("ai-down", failed.join(", "));
   return busy ? BUSY() : apiError("The AI did not answer. Try again in a minute.", 502);
+}
+
+/** Only the short code of an error. The full message can repeat what somebody said in their answer. */
+async function reason(res: Response): Promise<string> {
+  const { error } = await res.json().catch(() => ({}));
+  const code = error?.code ?? error?.type;
+  return typeof code === "string" ? code.slice(0, 60) : "no code";
 }
 
 function parse(text: unknown): unknown {
@@ -108,7 +115,7 @@ async function whisper(key: string, model: string, audio: Blob, fileName: string
     signal: AbortSignal.timeout(26_000),
   });
   if (res.ok) return res.json();
-  console.error("Whisper failed", model, res.status, (await res.text().catch(() => "")).slice(0, 500));
+  console.error("Whisper failed", model, res.status, await reason(res));
   throw Object.assign(new Error(String(res.status)), { status: res.status });
 }
 

@@ -160,3 +160,15 @@ describe("POST /api/transcribe", () => {
     expect(groq).not.toHaveBeenCalled();
   });
 });
+
+describe("private words", () => {
+  it("never writes an answer in the server log when the AI refuses it", async () => {
+    groq.mockImplementation(async () =>
+      Response.json({ error: { message: `Bad request: ${answer.transcript}`, code: "json_validate_failed", failed_generation: answer.transcript } }, { status: 400 })
+    );
+    expect((await analyze(ask(answer))).status).toBe(502);
+    const logged = JSON.stringify(vi.mocked(console.error).mock.calls);
+    expect(logged).toContain("json_validate_failed");
+    expect(logged).not.toContain("reports were late");
+  });
+});
